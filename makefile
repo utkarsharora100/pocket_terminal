@@ -1,26 +1,36 @@
-
 CC = gcc
-CXX = g++
-TARGET = pocket_terminal
-CFLAGS = -O2 -Wall -D USE_LGPIO_LIB -I. -Isrc/ui -Isrc/driver -Isrc/middleware
-LDFLAGS = -lm -lgpiod -lpthread -llgpio -lutil
+TARGET = moss_mayhem
+BUILD_DIR = build
 
-C_SRCS = main.c $(wildcard src/ui/*.c) $(wildcard src/driver/*.c) $(wildcard src/middleware/*.c) $(shell find lvgl/src -name "*.c")
-CPP_SRCS = src/ui/eez-flow.cpp
-OBJS = $(C_SRCS:.c=.o) $(CPP_SRCS:.cpp=.o)
+CPPFLAGS += -DUSE_LGPIO_LIB=1 -DLV_CONF_INCLUDE_SIMPLE
+CPPFLAGS += -I. -Isrc/ui -Isrc/driver -Isrc/middleware
+CFLAGS ?= -O2 -Wall
+CFLAGS += -pthread -MMD -MP
+LDLIBS += -llgpio -lm -pthread
 
+APP_SRCS = main.c src/ui/ui.c \
+           src/middleware/epd_hal.c src/middleware/touch_hal.c \
+           src/middleware/tick_hal.c \
+           src/driver/DEV_Config.c src/driver/EPD_2in13_V4.c \
+           src/driver/GT1151.c
+LVGL_SRCS = $(shell if [ -d lvgl/src ]; then find lvgl/src -name '*.c'; fi)
+OBJS = $(addprefix $(BUILD_DIR)/,$(APP_SRCS:.c=.o) $(LVGL_SRCS:.c=.o))
+DEPS = $(OBJS:.o=.d)
+
+.PHONY: all clean check-lvgl
 all: $(TARGET)
 
-$(TARGET): $(OBJS)
-	g++ $(OBJS) $(LDFLAGS) -o $(TARGET)
+check-lvgl:
+	@test -f lvgl/lvgl.h || { echo "Initialize LVGL: git submodule update --init --recursive"; exit 1; }
 
-%.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+$(TARGET): $(OBJS) | check-lvgl
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
 
-%.o: %.cpp
-	$(CXX) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/%.o: %.c | check-lvgl
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 clean:
-	find . -name "*.o" -delete
-	rm -f $(TARGET)
+	rm -rf $(BUILD_DIR) $(TARGET)
 
+-include $(DEPS)

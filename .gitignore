@@ -1,0 +1,5 @@
+/build/
+/moss_mayhem
+/pocket_terminal
+*.o
+*.d
