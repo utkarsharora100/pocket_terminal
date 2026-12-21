@@ -104,7 +104,8 @@ installation. Compilation can take a while on a Pi Zero 2 W. The installer autom
 the [upstream C++11 compatibility patch](https://github.com/falvaro/seshat/pull/20)
 by danipozo against the pinned Seshat revision, then performs a clean build.
 If a previous installation failed on GCC 10 with ambiguous Boost tuple or
-minmax calls, rerun the updated installer; it reuses that checkout.
+minmax or distance calls, rerun the updated installer; it reuses that checkout.
+The installer also upgrades an existing first-generation compatibility patch.
 
 Draw one expression at a time, tap **Read**, correct the recognized equation
 in the editable field, and tap OK. **New** clears the canvas; **Undo** removes

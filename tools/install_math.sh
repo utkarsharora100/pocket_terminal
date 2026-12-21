@@ -3,6 +3,7 @@
 set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 patch="$script_dir/patches/seshat-cxx11.patch"
+migration="$script_dir/patches/seshat-distance.patch"
 revision=84c677cf3b916646ea122003236b5ca96039ff2a
 state=${MOSS_STATE:-"$HOME/.local/share/moss-mayhem"}
 directory=${MOSS_SESHAT:-"$state/seshat"}
@@ -25,10 +26,19 @@ if [ "$(git rev-parse HEAD)" != "$revision" ]; then
 fi
 # Backport danipozo's upstream C++11 compatibility changes (PR #20, GPLv3).
 # The Makefile hunk is omitted because we choose compiler flags below.
-if git apply --check "$patch" 2>/dev/null; then
-    git apply --whitespace=nowarn "$patch"
-elif git apply --reverse --check "$patch" 2>/dev/null; then
+if git apply --reverse --check "$patch" 2>/dev/null; then
     echo "Seshat C++11 compatibility patch already applied."
+elif git apply --check "$patch" 2>/dev/null; then
+    git apply --whitespace=nowarn "$patch"
+elif git apply --check "$migration" 2>/dev/null; then
+    # Upgrade the previous patch without resetting any upstream files.
+    git apply "$migration"
+    if ! git apply --reverse --check "$patch" 2>/dev/null; then
+        git apply --reverse "$migration"
+        echo "Seshat headers differ from the supported patch; migration reverted." >&2
+        exit 1
+    fi
+    echo "Updated Seshat iterator compatibility."
 else
     echo "Seshat headers differ from the supported patch; no files overwritten." >&2
     exit 1
