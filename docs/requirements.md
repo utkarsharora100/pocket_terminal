@@ -13,7 +13,7 @@ not the original terminal application.
 | R03 | Gadget manager | List and inspect Wi-Fi, Bluetooth, USB, I2C and SPI devices; offer supported pairing, connection and configuration actions. Distinguish unavailable, detected, connecting and connected states. |
 | R04 | Detail and consistency | Shared spacing, typography, focus states, icons, menus, touch targets, error states, empty states and navigation behavior. Inspired by the attention to detail of macOS, not a copy of its interface. |
 | R05 | AI chat | Connect to an authenticated LM Studio API on the user's PC, select a model, send prompts, stream responses into a paginated reader, preserve conversations and recover from disconnects. |
-| R06 | Music | Library browsing, queue, play/pause, skip, seek, volume and output selection, with original nature-inspired monochrome themes. Playback and UI remain independent. |
+| R06 | Music | Library browsing, queue, play/pause, skip, seek, volume and output selection, with original nature-inspired monochrome themes. Integrate Spotify and YouTube Music through permitted official APIs or a compatible companion player; save favorites/playlists and legitimately owned/downloadable music. Playback and UI remain independent. Provider-protected offline audio requires an officially supported offline feature. |
 | R07 | Status bar | Persistent compact top bar with current application, contextual menu, connection indicators, time and character. Show battery only when a real supported battery telemetry source exists. |
 | R08 | Settings and navigation | Consistent back/home behavior, settings for connectivity, display, typography, theme, audio, AI server and system information, with persisted configuration. |
 | R09 | Character | Original small 2D mascot with context-specific expressions or short animation states for apps, settings, errors and activity. Schedule screen changes around e-paper refresh limits. |
@@ -33,7 +33,7 @@ needing a permanently visible desktop-style menu strip.
 Typography: a licensed handwritten font should be evaluated at the physical
 panel's native resolution; use a larger clear typeface or bitmap font for
 dense body text when required. Do not substitute decorative script for
-terminal text. Keep the art original. Exact mascot and font choice are open.
+terminal text. Keep the art original. Use an original little forest sprite / moss creature for the mascot. Evaluate a licensed handwriting font such as Patrick Hand at native panel resolution. All interface art and icons must originate as vector graphics or LVGL drawing primitives, never image generation.
 
 Themes: forest, rain, mountain and night are candidate art directions for
 the music player. Black, white, texture and negative space create variety
@@ -57,6 +57,12 @@ Use dirty regions, coalesced screen updates and a panel worker. Verify each
 refresh mode on the actual panel. The Waveshare specification recommends
 a full refresh after five consecutive fast/partial refresh operations;
 follow panel-specific guidance and measure the tradeoff.
+
+## Engineering rules
+
+Use KISS, SOLID where appropriate in C, dependency inversion across hardware and service boundaries, explicit ownership, testable modules, and small APIs. Prefer composition over inheritance. Apply patterns only where they remove real complexity. Use native LVGL components and build custom reusable widgets where standard components are insufficient. Preserve usability, accessibility, user control and recovery as acceptance criteria, not decorative polish.
+
+See [the research and DFS specification](architecture-research.md) before implementing.
 
 ## Implementation decisions
 
@@ -96,9 +102,9 @@ follow panel-specific guidance and measure the tradeoff.
 
 ## Open choices
 
-- Mascot design and art direction.
-- Music source and output path (local files, USB, Bluetooth, PC streaming).
-- Handwriting recognition placement (local Pi, PC, or both).
+- Mascot: original forest sprite / moss creature, vector artwork.
+- Music: Spotify and YouTube Music connections, permitted saved library and local files; output and provider playback capabilities still need verification.
+- Handwriting: both offline Pi and online PC recognition; model selection remains open.
 - Actual Raspberry Pi OS installation, network manager, audio configuration,
   power telemetry source, and physical touch/refresh benchmark results.
 
