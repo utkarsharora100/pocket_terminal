@@ -1,23 +1,12 @@
 #include "ui.h"
 #include "apps.h"
+#include "network_settings.h"
 #include <stdio.h>
 #include <string.h>
 static const char *kind="wifi";
-static char selected[256];
 static char row_text[20][256];
 static lv_obj_t *list;
-static void connect_password(const char *password){ui_request("connect",kind,selected,password);}
-static void choice(lv_event_t *e){
-    const char *line=lv_event_get_user_data(e);snprintf(selected,sizeof(selected),"%s",line);
-    if(!strcmp(kind,"wifi")){
-        /* nmcli terse escaped colons; unescape SSID before first unescaped separator. */
-        size_t j=0;for(size_t i=0;line[i]&&j+1<sizeof(selected);i++){if(line[i]=='\\'&&line[i+1])selected[j++]=line[++i];else if(line[i]==':')break;else selected[j++]=line[i];}selected[j]=0;
-        ui_prompt("Wi-Fi password","",true,connect_password);
-    }else if(!strcmp(kind,"bluetooth")){
-        if(sscanf(line,"Device %17s",selected)==1)ui_request("connect",kind,selected,NULL);
-        else ui_output(line);
-    }else ui_output(line);
-}
+static void choice(lv_event_t *e){ui_output(lv_event_get_user_data(e));}
 static void found(bool ok,const char *text){
     ui_status(ok?"OK":"!");
     if(list){lv_obj_delete(list);list=NULL;}
@@ -30,9 +19,8 @@ static void found(bool ok,const char *text){
         ui_button(list,row_text[i],1,i*24,242,23,choice,row_text[i]);p+=strcspn(p,"\n");if(*p)p++;i++;}
 }
 static void scan(lv_event_t *e){
-    kind=lv_event_get_user_data(e);if(list){lv_obj_delete(list);list=NULL;}
-    if(!strcmp(kind,"bluetooth"))ui_request_cb(found,"scan",NULL,NULL,NULL);
-    else ui_request_cb(found,"devices",kind,NULL,NULL);
+    kind=lv_event_get_user_data(e);if(!strcmp(kind,"wifi")||!strcmp(kind,"bluetooth")){settings_network(!strcmp(kind,"bluetooth"));return;}if(list){lv_obj_delete(list);list=NULL;}
+    ui_request_cb(found,"devices",kind,NULL,NULL);
 }
 void gadgets_open(void){
     list=NULL;static const char *k[]={"wifi","bluetooth","usb","i2c","spi"};
@@ -40,4 +28,4 @@ void gadgets_open(void){
     for(int i=0;i<5;i++)ui_button(ui_body(),labels[i],i*50+1,2,48,25,scan,(void*)k[i]);
     ui_output("Select a bus to discover devices. Select a result to connect or inspect.");
 }
-void gadgets_menu(void){if(list){lv_obj_delete(list);list=NULL;}ui_request_cb(found,"devices",kind,NULL,NULL);}
+void gadgets_menu(void){if(!strcmp(kind,"wifi")||!strcmp(kind,"bluetooth")){settings_network(!strcmp(kind,"bluetooth"));return;}if(list){lv_obj_delete(list);list=NULL;}ui_request_cb(found,"devices",kind,NULL,NULL);}

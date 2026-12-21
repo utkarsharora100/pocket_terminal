@@ -1,8 +1,9 @@
 #include "ui.h"
 #include "apps.h"
+#include "network_settings.h"
 #include <stdio.h>
 #include <string.h>
-typedef enum {SET_HOME,SET_AI,SET_BROWSER,SET_SPOTIFY,SET_YOUTUBE,SET_STYLE,SET_STATUS} settings_page;
+typedef enum {SET_HOME,SET_AI,SET_BROWSER,SET_SPOTIFY,SET_YOUTUBE,SET_STYLE,SET_STATUS,SET_WIFI,SET_BT} settings_page;
 static settings_page page=SET_HOME;
 static void show(lv_event_t *e){page=(settings_page)(intptr_t)lv_event_get_user_data(e);ui_open(APP_SETTINGS);}
 static void endpoint(const char *t){ui_request("set","endpoint",t,NULL);}
@@ -21,14 +22,16 @@ static void youtube_key_saved(const char *value){ui_request("music-catalog","key
 static void youtube_key(lv_event_t *e){(void)e;ui_prompt("YouTube Data API key","",true,youtube_key_saved);}
 static void youtube_setup(lv_event_t *e){ui_request("youtube",lv_event_get_user_data(e),NULL,NULL);}
 static void home_button(void){ui_button(ui_body(),"<",2,2,27,25,show,(void*)(intptr_t)SET_HOME);}
-static lv_obj_t *setup_row(const char *text,int col,int y,lv_event_cb_t cb,void *data){return ui_button(ui_body(),text,col?126:2,y,122,31,cb,data);}
+static lv_obj_t *setup_row(const char *text,int col,int y,lv_event_cb_t cb,void *data){return ui_button(ui_body(),text,col?126:2,y,122,24,cb,data);}
 void settings_open(void){
     if(page==SET_HOME){
-        setup_row("AI connection",0,1,show,(void*)(intptr_t)SET_AI);setup_row("Browser",1,1,show,(void*)(intptr_t)SET_BROWSER);
-        setup_row("Spotify",0,34,show,(void*)(intptr_t)SET_SPOTIFY);setup_row("YouTube",1,34,show,(void*)(intptr_t)SET_YOUTUBE);
-        setup_row("Appearance",0,67,show,(void*)(intptr_t)SET_STYLE);setup_row("Diagnostics",1,67,show,(void*)(intptr_t)SET_STATUS);
+        setup_row("Wi-Fi",0,1,show,(void*)(intptr_t)SET_WIFI);setup_row("Bluetooth",1,1,show,(void*)(intptr_t)SET_BT);
+        setup_row("AI connection",0,26,show,(void*)(intptr_t)SET_AI);setup_row("Browser",1,26,show,(void*)(intptr_t)SET_BROWSER);
+        setup_row("Spotify",0,51,show,(void*)(intptr_t)SET_SPOTIFY);setup_row("YouTube",1,51,show,(void*)(intptr_t)SET_YOUTUBE);
+        setup_row("Appearance",0,76,show,(void*)(intptr_t)SET_STYLE);setup_row("Diagnostics",1,76,show,(void*)(intptr_t)SET_STATUS);
         return;
     }
+    if(page==SET_WIFI||page==SET_BT){network_settings_open(page==SET_BT);return;}
     /* A dedicated back control remains available when an asynchronous result replaces the lower pane. */
     if(page==SET_AI){
         home_button();ui_button(ui_body(),"LM URL",31,2,71,25,ep,NULL);ui_button(ui_body(),"Model",104,2,70,25,mo,NULL);ui_button(ui_body(),"Check",176,2,72,25,ai_check,NULL);
@@ -51,3 +54,5 @@ void settings_open(void){
     }
 }
 void settings_menu(void){page=SET_HOME;ui_open(APP_SETTINGS);}
+
+void settings_network(bool bluetooth){page=bluetooth?SET_BT:SET_WIFI;ui_open(APP_SETTINGS);}

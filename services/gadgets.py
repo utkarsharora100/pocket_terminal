@@ -1,10 +1,10 @@
-import pathlib, subprocess, shutil
-from common import run
+import pathlib
+import wifi, bluetooth
 def devices(kind):
     if kind=="wifi":
-        return run(["nmcli","-t","-f","SSID,SIGNAL,SECURITY","device","wifi","list","--rescan","auto"])
+        return wifi.call("scan")
     if kind=="bluetooth":
-        return run(["bluetoothctl","devices"])
+        return bluetooth.list_devices()
     paths={"usb":"/sys/bus/usb/devices","i2c":"/sys/bus/i2c/devices","spi":"/sys/bus/spi/devices"}
     root=pathlib.Path(paths[kind]); out=[]
     for p in sorted(root.glob("*")):
@@ -18,15 +18,9 @@ def devices(kind):
     return "\n".join(out) or "No enumerated devices. Check bus permissions and configuration."
 def connect(kind, identifier, password=""):
     if kind=="wifi":
-        args=["nmcli","device","wifi","connect",identifier]
-        if password: args+=["password",password]
-        return run(args,35)
+        return wifi.call("join",("psk" if password else "open")+"|"+identifier,password)
     if kind=="bluetooth":
-        import re
-        if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}",identifier): raise ValueError("Enter Bluetooth MAC address.")
-        return run(["bluetoothctl","connect",identifier],30)
+        return bluetooth.call("connect",identifier)
     raise ValueError("USB/I2C/SPI devices are accessed via Linux drivers; no generic connect operation.")
 def scan():
-    if not shutil.which("bluetoothctl"): raise ValueError("Install BlueZ.")
-    subprocess.run(["bluetoothctl","--timeout","8","scan","on"],capture_output=True,timeout=12)
-    return devices("bluetooth")
+    return bluetooth.call("scan")

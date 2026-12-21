@@ -22,9 +22,19 @@ def browser_health():
         req=urllib.request.Request("http://127.0.0.1:9877/health",headers={"Authorization":"Bearer "+browser_token()})
         with urllib.request.urlopen(req,timeout=1) as r:return json.load(r)
     except (OSError,ValueError):return None
+def browser_failure(message):
+    try:
+        with (STATE/"browser.log").open("rb") as f:
+            f.seek(0,os.SEEK_END);f.seek(max(0,f.tell()-1500));tail=f.read().decode("utf-8","replace").strip()
+        last=[line.strip() for line in tail.splitlines() if line.strip()]
+        if last:return message+"\n"+last[-1][:350]
+    except OSError:pass
+    return message
+
 def ensure_browser():
     state=browser_health()
     if state:return state
+    if not importlib.util.find_spec("PIL"):raise RuntimeError("Browser needs Pillow. Install python3-pil in the Pi environment running Moss.")
     engine=browser_engine()
     if not engine:raise RuntimeError("Install Cog + WPEWebDriver + Selenium, or Chromium + Playwright. See the setup guide.")
     args=[sys.executable,str(ROOT/"browser_bridge.py"),"--engine",engine]
@@ -35,9 +45,13 @@ def ensure_browser():
     for _ in range(30):
         health=browser_health()
         if health:return health
-        if proc.poll() is not None:raise RuntimeError("Browser bridge exited. Check browser.log in Moss state.")
+        if proc.poll() is not None:raise RuntimeError(browser_failure("Browser bridge exited. Check browser.log in Moss state."))
         time.sleep(.2)
-    raise RuntimeError("Local browser bridge did not start.")
+    if proc.poll() is None:
+        proc.terminate()
+        try:proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:proc.kill();proc.wait()
+    raise RuntimeError(browser_failure("Local browser bridge did not start."))
 def setup_browser(action,value=""):
     if action=="status":
         installed=browser_engine();health=browser_health()

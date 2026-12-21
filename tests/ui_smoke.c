@@ -3,6 +3,7 @@
 #include "assets.h"
 #include "apps.h"
 #include "browser_history.h"
+#include "network_settings.h"
 #include "lvgl/src/widgets/buttonmatrix/lv_buttonmatrix_private.h"
 #include <assert.h>
 #include <stdio.h>
@@ -112,6 +113,30 @@ static void address_test(lv_display_t *d){
     lv_obj_send_event(kb,LV_EVENT_CANCEL,NULL);
     puts("PASS: address autocomplete from common sites and local history, explicit HTTP and keyboard bounds.");
 }
+
+static void wireless_test(lv_display_t *d){
+    ui_open(APP_SETTINGS);settings_menu();lv_refr_now(d);
+    assert(find_button(ui_body(),"Wi-Fi")&&find_button(ui_body(),"Bluetooth"));
+    for(int n=0;n<2;n++){
+        lv_obj_send_event(find_button(ui_body(),n?"Bluetooth":"Wi-Fi"),LV_EVENT_CLICKED,NULL);
+        for(int i=0;i<300&&service_busy();i++){usleep(10000);ui_poll();}
+        assert(!service_busy());lv_refr_now(d);
+        assert(find_button(ui_body(),"Scan")&&find_button(ui_body(),n?"Paired":"Saved"));
+        lv_obj_send_event(find_button(ui_body(),"More"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+        assert(find_button(ui_body(),"Turn on")&&find_button(ui_body(),"Turn off"));
+        assert(find_button(ui_body(),n?"Visible 2 min":"Hidden WPA2"));
+        lv_obj_t *bottom=find_button(ui_body(),n?"Block pairing":"Status");
+        assert(bottom);lv_area_t a;lv_obj_get_coords(bottom,&a);assert(a.y2<122);
+        snapshot(n?"tests/bluetooth_options.pgm":"tests/wifi_options.pgm");
+        /* Verify a disruptive operation only opens a confirmation screen. */
+        lv_obj_send_event(find_button(ui_body(),"Turn off"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+        assert(find_button(ui_body(),"Confirm"));assert(!service_busy());
+        lv_obj_send_event(find_button(ui_body(),"Cancel"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+        assert(find_button(ui_body(),"Turn on"));
+        settings_menu();lv_refr_now(d);
+    }
+    puts("PASS: native Wi-Fi and Bluetooth settings, controls and radio-off confirmation.");
+}
 static void music_test(lv_display_t *d){
     ui_open(APP_MUSIC);lv_refr_now(d);snapshot("tests/music.pgm");
     music_menu();lv_refr_now(d);
@@ -145,7 +170,7 @@ int main(void){
         ui_open(APP_HOME);assert(ui_current()==APP_HOME);lv_refr_now(d);
     }
     ui_open(APP_SETTINGS);settings_menu();
-    for(int i=0;i<5;i++){
+    for(int i=2;i<7;i++){
         lv_obj_t *button=lv_obj_get_child(ui_body(),i);assert(button);
         lv_obj_send_event(button,LV_EVENT_CLICKED,NULL);lv_refr_now(d);
         assert(ui_current()==APP_SETTINGS);
@@ -153,6 +178,7 @@ int main(void){
         lv_obj_send_event(back,LV_EVENT_CLICKED,NULL);lv_refr_now(d);
     }
     snapshot("tests/setup.pgm");
+    wireless_test(d);
     keyboard_test(d);
     address_test(d);
     ui_open(APP_BROWSER);lv_refr_now(d);snapshot("tests/browser.pgm");

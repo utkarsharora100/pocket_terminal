@@ -11,7 +11,7 @@ can differ by Raspberry Pi OS release):
 
 ```sh
 sudo apt update
-sudo apt install -y git build-essential liblgpio-dev python3 python3-pil python3-venv mpv tesseract-ocr bluez network-manager
+sudo apt install -y git build-essential liblgpio-dev python3 python3-pil python3-dbus python3-venv mpv tesseract-ocr bluez network-manager
 git clone --branch moss-mayhem-v1 --recurse-submodules https://github.com/utkarsharora100/pocket_terminal.git moss-mayhem
 cd moss-mayhem
 make -j2
@@ -71,13 +71,30 @@ The software does not silently install system packages or accept service
 terms on your behalf. Use the setup screens after installing the required
 components.
 
+### Wi-Fi and Bluetooth
+
+From Settings (or Gadgets), choose Wi-Fi or Bluetooth. Wi-Fi offers scan,
+saved connections, radio on/off, hidden open/WPA2/WPA3 networks, join,
+disconnect, auto-join, forget, details, and DHCP/static IPv4 and DNS settings.
+IPv4 edits change the saved profile; reconnect to apply them. NetworkManager
+must manage the Wi-Fi interface, and permissions must allow profile changes.
+New profiles use its D-Bus AddConnection API so passwords are not passed in
+process arguments. Enterprise and WEP configuration are not supported in the
+new-network wizard; activate a preconfigured profile from Saved.
+
+Bluetooth uses BlueZ: scan, paired devices, power, two-minute discoverability,
+pairable mode, connect, disconnect, trust/untrust, device info, and remove.
+The Pair button supports Just Works devices; PIN/passkey confirmation and
+keyboard entry require an interactive BlueZ agent outside Moss at present.
+No pairing credentials are automatically confirmed.
+
 ### JavaScript browser
 
 WPE WebKit is the preferred low-resource engine. On Raspberry Pi OS releases
 providing the following packages:
 
 ```sh
-sudo apt install cog wpewebkit-driver python3-selenium
+sudo apt install cog wpewebkit-driver python3-selenium python3-pil
 ```
 
 The browser uses Cog's headless platform (the WPEBackend-fdo plug-in must be
@@ -97,7 +114,9 @@ Playwright. The system Chromium is used, not a separate downloaded Chrome.
 On ARM32, prefer WPE because Playwright support can vary. Do not disable the
 browser sandbox or run Moss as root. In **Settings → Browser**, select Auto,
 WPE or Chromium, then Start to test the actual renderer. Status displays the
-local bridge and dependency state. The local browser starts it automatically
+local bridge and dependency state. If startup fails, the last log line is
+shown on screen. Inspect the complete log with
+`tail -n 40 ~/.local/share/moss-mayhem/browser.log` (or under MOSS_STATE). The local browser starts it automatically
 on the first request. Use **Browser → Mode** to select Text, Reader or Page.
 Enter domains such as `google.com` without typing a scheme. The browser adds
 HTTPS, including known canonical www aliases, and preserves explicit HTTP URLs
