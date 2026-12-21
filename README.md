@@ -157,10 +157,13 @@ shown on screen. Inspect the complete log with
 `tail -n 40 ~/.local/share/moss-mayhem/browser.log` (or under MOSS_STATE). The local browser starts it automatically
 on the first request. Page mode is selected by default. The real site is drawn
 directly on the body without a text summary, link list, image border or stretched
-screenshot. The renderer uses a 250×78 CSS-pixel viewport, then converts the
-screenshot to black and white without dithering text. If the renderer returns
-a different size, the image is cropped/padded at native scale instead of
-distorted; taps are mapped back to the actual screenshot geometry.
+screenshot. The normal browser viewport is 320×240 CSS pixels; YouTube, YouTube Music
+and Spotify use a 200×200 CSS-pixel viewport. The real screenshot is scaled
+proportionally to the 250×78 display area, converted to black and white, and
+panned with Up/Down. Mode → Fit toggles a whole-viewport overview. Touch
+coordinates follow the scaling and pan offset. Music → provider → Web opens
+the real website; playback still depends on browser codecs, DRM, account and
+site support. It does not replace the supported visible player or Spotify Connect.
 Use **Browser → Mode** to explicitly select Text, Reader or Page.
 Enter domains such as `google.com` without typing a scheme. The browser adds
 HTTPS, including known canonical www aliases, and preserves explicit HTTP URLs
@@ -168,7 +171,9 @@ and subdomains. While typing, tap the suggested address above the keyboard to
 complete it. Suggestions use common domains and the 32 most recently visited
 origins stored locally in `browser-history.txt`; paths and query strings are
 not stored and typing is never sent to a remote suggestion service.
-Tap the rendered web page, use Type for focused inputs, and use the App actions
+Search directly from URL, or tap a website search field to open the keyboard
+and submit it. Tap other input fields to edit them; Type also edits a focused
+field. Use the App actions
 menu for Enter, reload, forward and horizontal scrolling. Reader mode has a selectable link list.
 Switching engines closes the old session; browser credentials are not shared
 with your PC. The local bridge uses a private generated token and loopback

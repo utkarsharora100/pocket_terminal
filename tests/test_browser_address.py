@@ -26,6 +26,10 @@ class BrowserAddressTests(unittest.TestCase):
             with self.subTest(value=value):self.assertEqual(normalize_url(value),expected)
         for value in ("","ftp://example.com","https://user:pass@example.com","two words","javascript:alert(1)","http://"):
             with self.subTest(value=value),self.assertRaises(ValueError):normalize_url(value)
+    def test_query(self):
+        from browser_address import navigation_target
+        self.assertEqual(navigation_target("moss music"),"https://www.google.com/search?q=moss+music")
+        self.assertEqual(navigation_target("google.com"),"https://www.google.com")
     def test_local_history(self):
         import browser_address
         with tempfile.TemporaryDirectory() as temp,patch.object(browser_address,"STATE",pathlib.Path(temp)):

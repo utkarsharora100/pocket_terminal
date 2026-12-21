@@ -146,6 +146,9 @@ void music_open(void){
     const lv_image_dsc_t *art=!strcmp(ui_theme(),"Rain")?&moss_rain:!strcmp(ui_theme(),"Moon")?&moss_moon:&moss_forest;
     ui_output_image("Choose a local song.",art);
 }
+static void open_music_web(lv_event_t *e){
+    (void)e;browser_open_url(!strcmp(provider,"youtube")?"https://music.youtube.com":"https://open.spotify.com");
+}
 void music_menu(void){
     ui_open(APP_MUSIC);ui_output_clear();
     lv_obj_t *bar=lv_obj_create(ui_body());lv_obj_remove_style_all(bar);lv_obj_set_pos(bar,0,0);lv_obj_set_size(bar,250,28);
@@ -156,7 +159,8 @@ void music_menu(void){
         ui_label(ui_body(),"Play files or download permitted audio.",4,32,242,34);
         ui_button(ui_body(),"Download",4,70,120,25,download,NULL);
     }else{
-        ui_label(ui_body(),!strcmp(provider,"youtube")?"YouTube: open the visible player first.":"Spotify: pair your Pi once in Settings.",4,32,242,34);
+        ui_label(ui_body(),!strcmp(provider,"youtube")?"Visible player or website":"Pair Pi or open website",4,32,160,30);
+        ui_button(ui_body(),"Web",168,33,78,29,open_music_web,NULL);
         ui_button(ui_body(),!strcmp(provider,"youtube")?"Open":"Now",4,70,75,25,menu_command,!strcmp(provider,"youtube")?"start":"now");
         ui_button(ui_body(),"Volume",81,70,82,25,volume_prompt,NULL);
         ui_button(ui_body(),"Play URL",165,70,81,25,remote_enter,NULL);

@@ -1,7 +1,7 @@
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 from common import request, STATE
-from browser_address import normalize_url, remember
+from browser_address import navigation_target, remember
 class Reader(HTMLParser):
     def __init__(self):
         super().__init__(); self.parts=[]; self.images=[]; self.links=[]; self.ignore=0
@@ -18,7 +18,7 @@ class Reader(HTMLParser):
     def handle_data(self,data):
         if not self.ignore: self.parts.append(" ".join(data.split())+" ")
 def page(url):
-    url=normalize_url(url)
+    url=navigation_target(url)
     image_file=STATE/"reader.rgb"
     image_file.unlink(missing_ok=True)
     (STATE/"browser-links.txt").unlink(missing_ok=True)

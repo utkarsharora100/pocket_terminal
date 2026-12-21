@@ -4,13 +4,14 @@ No Playwright bundle, Selenium driver, desktop, or remote PC is required.
 import base64
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
 import time
 import urllib.request
 
-from browser_engine import WIDTH, HEIGHT, READABILITY, READER_SCRIPT, valid_url
+from browser_engine import WIDTH, HEIGHT, READABILITY, READER_SCRIPT, FOCUS_SCRIPT, SEARCH_SCRIPT, valid_url
 
 class ChromiumCDP:
     def __init__(self, executable=None, profile=None):
@@ -53,8 +54,16 @@ class ChromiumCDP:
             else:
                 raise RuntimeError("Chromium DevTools did not become ready within 20 seconds.")
             self.call("Page.enable")
-            self.call("Emulation.setDeviceMetricsOverride", width=WIDTH, height=HEIGHT,
-                      deviceScaleFactor=1, mobile=False)
+            # A mobile user agent avoids forcing desktop-only layouts on the
+            # small screen; retain a 1:1 CSS-pixel logical viewport.
+            version=self.call("Browser.getVersion")
+            match=re.search(r"(?:HeadlessChrome|Chrome)/([0-9.]+)",version.get("product",""))
+            self.mobile_ua=""
+            if match:
+                ua="Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"+match.group(1)+" Mobile Safari/537.36"
+                self.mobile_ua=ua
+            self.set_viewport(WIDTH,HEIGHT)
+            self.call("Page.bringToFront")
             print("Chromium: DevTools connected", flush=True)
         except BaseException:
             self.close()
@@ -99,6 +108,14 @@ class ChromiumCDP:
             time.sleep(.2)
         self.settle()
 
+    def set_viewport(self,width,height):
+        self.call("Emulation.setDeviceMetricsOverride",width=width,height=height,deviceScaleFactor=1,mobile=False)
+        # Media sites may require a desktop browser for their web player.
+        self.call("Network.setUserAgentOverride",userAgent=self.mobile_ua if width==WIDTH else "")
+        self.width,self.height=width,height
+
+    def current_url(self):return self.evaluate("location.href")
+
     def navigate(self, url):
         self.events.clear()
         result = self.call("Page.navigate", url=valid_url(url))
@@ -122,27 +139,41 @@ class ChromiumCDP:
     def back(self): self.history(-1)
     def forward(self): self.history(1)
     def click(self, x, y):
-        for event in ("mousePressed", "mouseReleased"):
-            self.call("Input.dispatchMouseEvent", type=event, x=x*WIDTH, y=y*HEIGHT,
-                      button="left", clickCount=1)
+        size=self.evaluate("[innerWidth,innerHeight]")
+        w,h=size if isinstance(size,list) and len(size)==2 else (WIDTH,HEIGHT)
+        coords={"x":x*w,"y":y*h}
+        self.call("Input.dispatchMouseEvent",type="mouseMoved",**coords)
+        self.call("Input.dispatchMouseEvent",type="mousePressed",button="left",buttons=1,clickCount=1,**coords)
+        self.call("Input.dispatchMouseEvent",type="mouseReleased",button="left",buttons=0,clickCount=1,**coords)
         self.settle()
 
     def scroll(self, amount):
-        self.call("Input.dispatchMouseEvent", type="mouseWheel", x=WIDTH/2,
-                  y=HEIGHT/2, deltaX=0, deltaY=amount)
+        self.call("Input.dispatchMouseEvent", type="mouseWheel", x=self.width/2,
+                  y=self.height/2, deltaX=0, deltaY=amount)
         self.settle()
 
     def scroll_x(self, amount):
-        self.call("Input.dispatchMouseEvent", type="mouseWheel", x=WIDTH/2,
-                  y=HEIGHT/2, deltaX=amount, deltaY=0)
+        self.call("Input.dispatchMouseEvent", type="mouseWheel", x=self.width/2,
+                  y=self.height/2, deltaX=amount, deltaY=0)
         self.settle()
 
-    def type(self, text): self.call("Input.insertText", text=text)
-    def enter(self):
-        for event in ("rawKeyDown", "keyUp"):
-            self.call("Input.dispatchKeyEvent", type=event, key="Enter", code="Enter",
-                      windowsVirtualKeyCode=13, nativeVirtualKeyCode=13)
+    def focus(self):return self.evaluate("("+FOCUS_SCRIPT+")()")
+    def search_anchor(self):return self.evaluate("("+SEARCH_SCRIPT+")()")
+    def type(self,text):
+        if not self.focus():raise ValueError("Tap a text field first, or use URL to search.")
+        # Send real keyboard input to the browser, replacing the selected field.
+        for event in ("rawKeyDown","keyUp"):
+            self.call("Input.dispatchKeyEvent",type=event,key="a",code="KeyA",
+                      modifiers=2,windowsVirtualKeyCode=65,nativeVirtualKeyCode=65)
+        self.call("Input.insertText",text=text)
         self.settle()
+    def enter(self):
+        self.events.clear()
+        self.call("Input.dispatchKeyEvent",type="keyDown",key="Enter",code="Enter",text="\r",
+                  unmodifiedText="\r",windowsVirtualKeyCode=13,nativeVirtualKeyCode=13)
+        self.call("Input.dispatchKeyEvent",type="keyUp",key="Enter",code="Enter",
+                  windowsVirtualKeyCode=13,nativeVirtualKeyCode=13)
+        self.wait_page()
 
     def reader(self):
         self.evaluate("(()=>{"+READABILITY+"\nwindow.MossReadability=Readability;})()")

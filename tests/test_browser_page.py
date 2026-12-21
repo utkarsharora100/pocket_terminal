@@ -10,7 +10,7 @@ from unittest.mock import Mock
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"services"))
 from PIL import Image
 from browser_bridge import page_picture, Session
-from browser_geometry import PAGE_WIDTH as W, PAGE_HEIGHT as H
+from browser_geometry import PAGE_WIDTH as W, PAGE_HEIGHT as H, PageGeometry, viewport_for_url
 
 def png(width,height):
     image=Image.new("L",(width,height),255)
@@ -23,29 +23,51 @@ class PageTest(unittest.TestCase):
     def test_native_pixels(self):
         frame,geometry=page_picture(png(W,H))
         data=base64.b64decode(frame)
-        self.assertEqual(geometry,(W,H,W,H))
+        self.assertEqual(geometry,PageGeometry(W,H,W,H,0,0,0))
         self.assertEqual(len(data),W*H*2)
         self.assertEqual(data[:4],b"\x00\x00\xff\xff")
         offset=(10*W+10)*2
         self.assertEqual(data[offset:offset+2],b"\x00\x00")
-    def test_crop_and_pad(self):
-        frame,geometry=page_picture(png(320,120))
-        self.assertEqual(geometry,(320,120,W,H))
+    def test_pan_and_overview(self):
+        frame,g=page_picture(png(320,240),offset=60)
+        self.assertEqual(g,PageGeometry(320,240,250,188,0,0,60))
         self.assertEqual(len(base64.b64decode(frame)),W*H*2)
-        frame,geometry=page_picture(png(100,40))
-        self.assertEqual(geometry,(100,40,100,40))
-        self.assertEqual(base64.b64decode(frame)[-2:],b"\xff\xff")
-    def test_full_mode_default_and_tap_transform(self):
-        # Engine test double supplies a PNG; no live browser claim.
+        self.assertAlmostEqual(g.tap(.5,.5)[1],99/188)
+        _,g=page_picture(png(200,200),overview=True)
+        self.assertEqual(g,PageGeometry(200,200,78,78,86,0,0))
+        self.assertEqual(g.tap(.5,.5),(.5,.5))
+        with self.assertRaises(ValueError):g.tap(.1,.5)
+    def test_media_viewports(self):
+        for u in ("https://youtube.com","https://music.youtube.com","https://youtu.be/id","https://open.spotify.com"):
+            self.assertEqual(viewport_for_url(u),(200,200))
+        self.assertEqual(viewport_for_url("https://spotify.com.example.org"),(320,240))
         s=Session(types.SimpleNamespace(engine="chromium"))
         s.engine=Mock()
-        s.engine.screenshot.return_value=png(320,120)
+        s.engine.current_url.return_value="https://open.spotify.com"
+        s.engine.screenshot.return_value=png(200,200)
+        s.execute({"action":"navigate","value":"https://open.spotify.com"})
+        s.engine.set_viewport.assert_called_once_with(200,200)
+        s.engine.current_url.return_value="https://example.org"
+        s.engine.screenshot.return_value=png(320,240)
+        s.execute({"action":"back"})
+        self.assertEqual(s.engine.set_viewport.call_args.args,(320,240))
+    def test_full_mode_default_and_tap_transform(self):
+        s=Session(types.SimpleNamespace(engine="chromium"))
+        s.engine=Mock()
+        s.engine.current_url.return_value="https://example.org"
+        s.engine.screenshot.return_value=png(320,240)
+        s.engine.focus.return_value="search"
         result=s.execute({"action":"view"})
         self.assertEqual(result["mode"],"full")
-        self.assertEqual(result["text"],"")
         s.engine.reader.assert_not_called()
-        s.execute({"action":"click","value":"0.5,0.5"})
+        s.execute({"action":"scroll","value":"60"})
+        s.engine.scroll.assert_not_called()
+        result=s.execute({"action":"click","value":"0.5,0.5"})
+        self.assertEqual(result["focus"],"search")
         x,y=s.engine.click.call_args.args
-        self.assertAlmostEqual(x,W*.5/320);self.assertAlmostEqual(y,H*.5/120)
+        self.assertAlmostEqual(x,.5);self.assertAlmostEqual(y,99/188)
+        s.execute({"action":"type_submit","value":"moss"})
+        s.engine.type.assert_called_once_with("moss")
+        s.engine.enter.assert_called_once()
         s.execute({"action":"scroll_x","value":"80"})
         s.engine.scroll_x.assert_called_once_with(80)

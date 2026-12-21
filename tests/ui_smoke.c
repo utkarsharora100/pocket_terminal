@@ -235,7 +235,7 @@ int main(void){
     address_test(d);
     ui_open(APP_BROWSER);lv_refr_now(d);snapshot("tests/browser.pgm");
     lv_obj_t *description=lv_obj_get_child(lv_obj_get_child(ui_body(),-1),0);
-    assert(strcmp(lv_label_get_text(description),"Enter a web address to open the rendered page.")==0);
+    assert(strcmp(lv_label_get_text(description),"Enter an address or search query.")==0);
     assert(find_button(ui_body(),"Up")&&find_button(ui_body(),"Down")&&find_button(ui_body(),"Mode"));
     lv_area_t toolbar;lv_obj_get_coords(find_button(ui_body(),"Mode"),&toolbar);
     assert(toolbar.y2<21+BROWSER_PAGE_Y);

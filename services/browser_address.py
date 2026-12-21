@@ -1,6 +1,6 @@
 """Shared address normalization and bounded, local-only origin history."""
 import os
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit, urlencode
 from common import STATE
 
 MAX_HISTORY = 32
@@ -31,6 +31,16 @@ def normalize_url(address):
     if implicit and port is None and host.lower() in ALIASES:
         parts = parts._replace(netloc=ALIASES[host.lower()])
     return urlunsplit(parts)
+
+def navigation_target(value):
+    """A URL or a normal search query, without sending autocomplete keystrokes."""
+    value=value.strip()
+    if not value or len(value)>2048:raise ValueError("Enter a URL or search query.")
+    head=value.split("/",1)[0]
+    if "://" in value or value.startswith("//") or head.startswith("localhost") or (
+        "." in head and not any(ch.isspace() for ch in value)):
+        return normalize_url(value)
+    return "https://www.google.com/search?"+urlencode({"q":value})
 
 def remember(address):
     """Store only successful origins, never page paths, query strings or fragments."""

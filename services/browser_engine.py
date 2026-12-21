@@ -2,7 +2,7 @@
 import os, pathlib, shutil, subprocess, time, base64, socket, urllib.request, importlib.util, tempfile
 from browser_address import normalize_url
 READABILITY=(pathlib.Path(__file__).parent/"vendor"/"Readability.js").read_text(encoding="utf-8")
-from browser_geometry import PAGE_WIDTH as WIDTH, PAGE_HEIGHT as HEIGHT
+from browser_geometry import VIEW_WIDTH as WIDTH, VIEW_HEIGHT as HEIGHT
 READER_SCRIPT="""() => {
     const copy=document.cloneNode(true);
     const article=new window.MossReadability(copy).parse();
@@ -10,6 +10,31 @@ READER_SCRIPT="""() => {
       .filter(a=>a.href.startsWith('http://')||a.href.startsWith('https://'))
       .slice(0,40).map(a=>({label:(a.innerText||a.title||a.href).trim().slice(0,100),url:a.href}));
     return {title:article?.title||document.title,text:(article?.textContent||document.body?.innerText||'').slice(0,14000),links, url:location.href};
+}"""
+# Inspect the real DOM, rather than guessing which pixels are input widgets.
+FOCUS_SCRIPT="""() => {
+    const el=document.activeElement;
+    if(!el||el.disabled||el.readOnly)return '';
+    const t=(el.type||'').toLowerCase();
+    if(t==='password')return 'password';
+    if(t==='search'||el.getAttribute('role')==='searchbox'||
+       el.name==='q'||(el.form&&el.form.getAttribute('role')==='search'))return 'search';
+    if(el.isContentEditable||el.tagName==='TEXTAREA')return 'text';
+    if(el.tagName==='INPUT'&&['text','email','url','tel','number'].includes(t))return 'text';
+    return '';
+}"""
+SEARCH_SCRIPT="""() => {
+    for(const el of document.querySelectorAll('input[type=search],input[name=q],textarea[name=q],[role=searchbox]')){
+        let r=el.getBoundingClientRect();
+        if(r.height<=0||r.width<=0||getComputedStyle(el).visibility!=='visible')continue;
+        if(r.top>=0&&r.bottom<=innerHeight)return r.bottom/innerHeight;
+        if(r.top>=0&&r.top<innerHeight){
+            el.scrollIntoView({block:'center',inline:'nearest'});
+            r=el.getBoundingClientRect();
+            if(r.top>=0&&r.bottom<=innerHeight)return r.bottom/innerHeight;
+        }
+    }
+    return null;
 }"""
 def valid_url(url):
     return normalize_url(url)
@@ -27,8 +52,12 @@ class Chromium:
                 self.context=self.browser.new_context(viewport={"width":WIDTH,"height":HEIGHT},accept_downloads=False)
             self.page=self.context.pages[0] if self.context.pages else self.context.new_page()
             self.page.set_default_timeout(8000)
+            # The actual browser viewport remains 320x240 CSS pixels.
         except BaseException:
             self.p.stop();raise
+    def set_viewport(self,width,height):
+        self.page.set_viewport_size({"width":width,"height":height})
+    def current_url(self):return self.page.url
     def navigate(self,url): self.page.goto(valid_url(url),wait_until="domcontentloaded",timeout=25000);self.settle()
     def settle(self):
         # JS applications may populate after DOMContentLoaded; bound waits on the Pi.
@@ -38,10 +67,16 @@ class Chromium:
     def reload(self):self.page.reload(wait_until="domcontentloaded",timeout=25000);self.settle()
     def back(self):self.page.go_back(wait_until="domcontentloaded",timeout=25000);self.settle()
     def forward(self):self.page.go_forward(wait_until="domcontentloaded",timeout=25000);self.settle()
-    def click(self,x,y):self.page.mouse.click(x*WIDTH,y*HEIGHT);self.settle()
+    def click(self,x,y):
+        w,h=self.page.evaluate("() => [innerWidth,innerHeight]")
+        self.page.mouse.click(x*w,y*h);self.settle()
     def scroll(self,amount):self.page.mouse.wheel(0,amount);self.page.wait_for_timeout(350)
     def scroll_x(self,amount):self.page.mouse.wheel(amount,0);self.page.wait_for_timeout(350)
-    def type(self,text):self.page.keyboard.insert_text(text)
+    def focus(self):return self.page.evaluate(FOCUS_SCRIPT)
+    def search_anchor(self):return self.page.evaluate(SEARCH_SCRIPT)
+    def type(self,text):
+        if not self.focus():raise ValueError("Tap a text field first, or use URL to search.")
+        self.page.keyboard.press("Control+a");self.page.keyboard.insert_text(text)
     def enter(self):self.page.keyboard.press("Enter");self.settle()
     def reader(self):
         self.page.evaluate("() => {"+READABILITY+"\nwindow.MossReadability=Readability;}")
@@ -124,6 +159,9 @@ class WPE:
             try:self.close()
             except Exception:pass
             raise
+    def set_viewport(self,width,height):
+        self.driver.set_window_size(width,height)
+    def current_url(self):return self.driver.current_url
     def settle(self):time.sleep(.6)
     def navigate(self,url):self.driver.get(valid_url(url));self.settle()
     def reload(self):self.driver.refresh();self.settle()
@@ -135,7 +173,12 @@ class WPE:
         a=ActionBuilder(self.driver);a.pointer_action.move_to_location(min(w-1,int(x*w)),min(h-1,int(y*h)));a.pointer_action.click();a.perform();self.settle()
     def scroll(self,amount):self.driver.execute_script("window.scrollBy(0,arguments[0])",amount);self.settle()
     def scroll_x(self,amount):self.driver.execute_script("window.scrollBy(arguments[0],0)",amount);self.settle()
-    def type(self,text):self.driver.switch_to.active_element.send_keys(text)
+    def focus(self):return self.driver.execute_script("return ("+FOCUS_SCRIPT+")()")
+    def search_anchor(self):return self.driver.execute_script("return ("+SEARCH_SCRIPT+")()")
+    def type(self,text):
+        if not self.focus():raise ValueError("Tap a text field first, or use URL to search.")
+        from selenium.webdriver.common.keys import Keys
+        self.driver.switch_to.active_element.send_keys(Keys.CONTROL+"a",text)
     def enter(self):
         from selenium.webdriver.common.keys import Keys
         self.driver.switch_to.active_element.send_keys(Keys.ENTER);self.settle()
