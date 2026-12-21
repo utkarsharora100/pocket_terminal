@@ -14,6 +14,7 @@ lv_obj_t *ui_body(void);
 lv_obj_t *ui_label(lv_obj_t *parent,const char *text,int x,int y,int w,int h);
 lv_obj_t *ui_button(lv_obj_t *parent,const char *text,int x,int y,int w,int h,lv_event_cb_t cb,void *data);
 void ui_output(const char *text);
+void ui_output_clear(void);
 lv_obj_t *ui_output_image(const char *text,const lv_image_dsc_t *image);
 void ui_status(const char *text);
 void ui_prompt(const char *title,const char *initial,bool password,text_done done);

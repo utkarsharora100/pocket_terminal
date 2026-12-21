@@ -43,7 +43,11 @@ static void submit(lv_event_t *e){(void)e;action("enter","");}
 static void choose(lv_event_t *e){mode=lv_event_get_user_data(e);ui_open(APP_BROWSER);if(*last)browse(last);}
 static void mode_menu(lv_event_t *e){(void)e;browser_menu();}
 static void forward(lv_event_t *e){(void)e;action("forward","");}
-static void close_browser(lv_event_t *e){(void)e;ui_request("web","smart","close","");}
+/* Leave the actions menu before drawing browser results. */
+static void menu_reload(lv_event_t *e){ui_open(APP_BROWSER);reload(e);}
+static void menu_forward(lv_event_t *e){ui_open(APP_BROWSER);forward(e);}
+static void menu_submit(lv_event_t *e){ui_open(APP_BROWSER);submit(e);}
+static void close_browser(lv_event_t *e){(void)e;ui_open(APP_BROWSER);ui_request("web","smart","close","");}
 static void link_select(lv_event_t *e){const char *url=lv_event_get_user_data(e);ui_open(APP_BROWSER);browse(url);}
 static void show_links(lv_event_t *e){
     (void)e;FILE *f=fopen(service_path("browser-links.txt"),"r");if(!f){ui_output("No rendered links yet.");return;}
@@ -58,17 +62,17 @@ void browser_open(void){
     if(!strcmp(mode,"full")){
         ui_button(ui_body(),"URL",2,2,51,25,enter,NULL);ui_button(ui_body(),"<",55,2,39,25,back,NULL);
         ui_button(ui_body(),"Up",96,2,42,25,scroll,"-100");ui_button(ui_body(),"Down",140,2,53,25,scroll,"100");ui_button(ui_body(),"Type",195,2,53,25,type,NULL);
-        ui_output("Tap the rendered page to click. Menu > App actions for Enter and mode selection.");
+        ui_output("Open a web address. Tap links, scroll or type into the page.");
     }else{
         ui_button(ui_body(),"URL",2,2,62,25,enter,NULL);ui_button(ui_body(),!strcmp(mode,"smart")?"Back":"Reload",66,2,64,25,!strcmp(mode,"smart")?back:reload,NULL);
         ui_button(ui_body(),"Links",132,2,60,25,show_links,NULL);ui_button(ui_body(),"Mode",194,2,54,25,mode_menu,NULL);
-        ui_output(!strcmp(mode,"smart")?"Smart: actual JavaScript + text, links and images.":"Lite: direct text and image reader. Menu > App actions to switch browser engines.");
+        ui_output("Enter a web address to read pages, view images and follow links.");
     }
 }
 void browser_menu(void){
-    ui_open(APP_BROWSER);lv_obj_t *bar=lv_obj_create(ui_body());lv_obj_remove_style_all(bar);lv_obj_set_pos(bar,0,0);lv_obj_set_size(bar,250,28);
-    lv_obj_set_style_bg_color(bar,lv_color_white(),0);lv_obj_set_style_bg_opa(bar,LV_OPA_COVER,0);
-    ui_button(bar,"Lite",2,2,58,25,choose,"lite");ui_button(bar,"Smart",62,2,63,25,choose,"smart");ui_button(bar,"Full",127,2,56,25,choose,"full");ui_button(bar,"Close",185,2,63,25,close_browser,NULL);
-    ui_output("Lite: no JS engine. Smart: JavaScript reader. Full: rendered page with touch.");
-    ui_button(ui_body(),"Reload",4,70,75,25,reload,NULL);if(strcmp(mode,"lite"))ui_button(ui_body(),"Forward",81,70,82,25,forward,NULL);if(!strcmp(mode,"full"))ui_button(ui_body(),"Enter",165,70,80,25,submit,NULL);
+    ui_open(APP_BROWSER);ui_output_clear();lv_obj_t *bar=lv_obj_create(ui_body());lv_obj_remove_style_all(bar);lv_obj_set_pos(bar,0,0);lv_obj_set_size(bar,250,28);
+    lv_obj_remove_flag(bar,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_style_bg_color(bar,lv_color_white(),0);lv_obj_set_style_bg_opa(bar,LV_OPA_COVER,0);
+    ui_button(bar,"Text",2,2,58,25,choose,"lite");ui_button(bar,"Reader",62,2,63,25,choose,"smart");ui_button(bar,"Page",127,2,56,25,choose,"full");ui_button(bar,"Close",185,2,63,25,close_browser,NULL);
+    ui_label(ui_body(),"Choose how websites are displayed.",4,32,242,34);
+    ui_button(ui_body(),"Reload",4,70,75,25,menu_reload,NULL);if(strcmp(mode,"lite"))ui_button(ui_body(),"Forward",81,70,82,25,menu_forward,NULL);if(!strcmp(mode,"full"))ui_button(ui_body(),"Enter",165,70,80,25,menu_submit,NULL);
 }

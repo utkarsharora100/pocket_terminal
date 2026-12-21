@@ -33,7 +33,7 @@ void settings_open(void){
         ui_output("LM Studio is the only service intended to run on your PC. Set its LAN URL and model.");
     }else if(page==SET_BROWSER){
         home_button();ui_button(ui_body(),"Start",31,2,79,25,browser_setup,"start");ui_button(ui_body(),"Status",112,2,73,25,browser_setup,"status");ui_button(ui_body(),"Auto",187,2,61,25,engine,"auto");
-        ui_output("Smart and Full modes start the local browser when needed.");
+        ui_output("The local browser starts automatically when you open a website.");
         ui_button(ui_body(),"WPE",4,70,116,25,engine,"wpe");ui_button(ui_body(),"Chromium",124,70,122,25,engine,"chromium");
     }else if(page==SET_SPOTIFY){
         home_button();ui_button(ui_body(),"API Key",31,2,83,25,key,NULL);ui_button(ui_body(),"Start",116,2,65,25,spotify_setup,"start");ui_button(ui_body(),"Status",183,2,65,25,spotify_setup,"status");

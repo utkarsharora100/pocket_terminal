@@ -83,17 +83,31 @@ void ui_prompt(const char *title,const char *initial,bool password,text_done don
     ui_menu_close();popup=panel(screen,0,0,250,122);
     ui_label(popup,title,3,0,141,18);
     ui_button(popup,"OK",146,0,50,21,prompt_submit,NULL);ui_button(popup,"Cancel",198,0,51,21,prompt_cancel,NULL);
-    editor=lv_textarea_create(popup);lv_obj_set_pos(editor,1,22);lv_obj_set_size(editor,248,25);lv_textarea_set_one_line(editor,true);
+    editor=lv_textarea_create(popup);lv_textarea_set_one_line(editor,true);
     lv_textarea_set_max_length(editor,2000);lv_textarea_set_password_mode(editor,password);
     lv_obj_set_style_text_font(editor,&lv_font_montserrat_12,0);lv_obj_set_style_pad_all(editor,2,0);
+    lv_obj_set_size(editor,248,21);lv_obj_align(editor,LV_ALIGN_TOP_LEFT,1,21);
     lv_textarea_set_text(editor,initial?initial:"");
-    lv_obj_t *kb=lv_keyboard_create(popup);lv_obj_set_pos(kb,0,47);lv_obj_set_size(kb,250,75);lv_keyboard_set_textarea(kb,editor);
+    lv_textarea_set_cursor_pos(editor,LV_TEXTAREA_CURSOR_LAST);
+    /* The keyboard defaults to bottom alignment; keep the entire grid on screen. */
+    lv_obj_t *kb=lv_keyboard_create(popup);
+    lv_obj_set_size(kb,250,79);lv_obj_align(kb,LV_ALIGN_BOTTOM_MID,0,0);
+    lv_obj_set_style_pad_all(kb,1,LV_PART_MAIN);
+    lv_obj_set_style_pad_row(kb,1,LV_PART_MAIN);lv_obj_set_style_pad_column(kb,1,LV_PART_MAIN);
+    lv_obj_set_style_border_width(kb,0,LV_PART_MAIN);
+    lv_obj_set_style_bg_color(kb,lv_color_white(),LV_PART_MAIN);
+    lv_obj_set_style_bg_color(kb,lv_color_white(),LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb,lv_color_black(),LV_PART_ITEMS);
+    lv_obj_set_style_border_color(kb,lv_color_black(),LV_PART_ITEMS);
+    lv_obj_set_style_border_width(kb,1,LV_PART_ITEMS);lv_obj_set_style_radius(kb,2,LV_PART_ITEMS);
+    lv_keyboard_set_popovers(kb,false);lv_keyboard_set_textarea(kb,editor);
     lv_obj_set_style_text_font(kb,&lv_font_montserrat_12,LV_PART_ITEMS);
     lv_obj_add_event_cb(kb,prompt_submit,LV_EVENT_READY,NULL);lv_obj_add_event_cb(kb,prompt_cancel,LV_EVENT_CANCEL,NULL);
     on_text=done;
 }
+void ui_output_clear(void){if(output){lv_obj_delete(output);output=NULL;}}
 lv_obj_t *ui_output_image(const char *text,const lv_image_dsc_t *image){
-    if(output)lv_obj_delete(output);
+    ui_output_clear();
     output=panel(body,2,29,246,72);lv_obj_set_style_border_width(output,1,0);lv_obj_add_flag(output,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(output,LV_DIR_VER);
     lv_obj_t *im=NULL;int y=2;if(image){im=lv_image_create(output);lv_image_set_src(im,image);lv_obj_set_pos(im,image->header.w>200?0:2,image->header.w>200?0:2);y+=image->header.h+2;}

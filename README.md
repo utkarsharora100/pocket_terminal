@@ -47,8 +47,8 @@ path of `services/main.py`. Ctrl-C/SIGTERM closes the worker, shell and player.
   transcription, review/edit recognized content before saving, typed notes and
   saved note list. Tesseract is not a specialized handwriting model; accuracy
   for cursive and unconstrained handwriting is not established.
-- **Browser:** Lite mode preserves the text/image reader. Smart mode executes
-  JavaScript in a local browser and applies Mozilla Readability. Full mode
+- **Browser:** Text mode preserves the text/image reader. Reader mode executes
+  JavaScript in a local browser and applies Mozilla Readability. Page mode
   displays a real browser screenshot and forwards taps, scrolling, typing,
   Enter, back, forward and reload. No PC required. The browser engine runs
   on demand and closes after three minutes of inactivity.
@@ -95,10 +95,10 @@ Playwright. The system Chromium is used, not a separate downloaded Chrome.
 On ARM32, prefer WPE because Playwright support can vary. Do not disable the
 browser sandbox or run Moss as root. In **Settings → Browser**, select Auto,
 WPE or Chromium, then Start to test the actual renderer. Status displays the
-local bridge and dependency state. The Smart browser starts it automatically
-on the first request. Use **Browser → Mode** to select Lite, Smart or Full.
-Tap the rendered full page, use Type for focused inputs, and use the App actions
-menu for Enter, reload and forward. Smart mode has a selectable link list.
+local bridge and dependency state. The local browser starts it automatically
+on the first request. Use **Browser → Mode** to select Text, Reader or Page.
+Tap the rendered web page, use Type for focused inputs, and use the App actions
+menu for Enter, reload and forward. Reader mode has a selectable link list.
 Switching engines closes the old session; browser credentials are not shared
 with your PC. The local bridge uses a private generated token and loopback
 network binding, not a public browser automation port.

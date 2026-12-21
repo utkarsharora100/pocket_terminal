@@ -2,6 +2,7 @@
 #include "ui.h"
 #include "assets.h"
 #include "apps.h"
+#include "lvgl/src/widgets/buttonmatrix/lv_buttonmatrix_private.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,6 +21,53 @@ static void snapshot(const char *path){
     for(int y=0;y<122;y++)for(int x=0;x<250;x++)fputc(frame[y*32+x/8]&(1<<(7-x%8))?255:0,f);
     fclose(f);
 }
+
+static char submitted[64];
+static void capture(const char *text){snprintf(submitted,sizeof(submitted),"%s",text);}
+static void keyboard_bounds(lv_obj_t *kb,lv_obj_t *editor){
+    lv_obj_update_layout(lv_screen_active());
+    lv_area_t a,field;lv_obj_get_coords(kb,&a);lv_obj_get_coords(editor,&field);
+    assert(a.x1>=0&&a.x2<250&&a.y1>=0&&a.y2<122);
+    assert(field.x1>=0&&field.x2<250&&field.y1>=21&&field.y2<a.y1);
+    lv_buttonmatrix_t *matrix=(lv_buttonmatrix_t *)kb;
+    assert(matrix->btn_cnt>0);
+    for(uint32_t i=0;i<matrix->btn_cnt;i++){
+        lv_area_t key=matrix->button_areas[i];
+        assert(key.x1>=0&&key.y1>=0);
+        assert(key.x2<lv_area_get_width(&a)&&key.y2<lv_area_get_height(&a));
+        assert(lv_area_get_width(&key)>=10&&lv_area_get_height(&key)>=14);
+    }
+}
+static void keyboard_test(lv_display_t *d){
+    ui_open(APP_BROWSER);
+    ui_prompt("Web address","https://example.org",false,capture);
+    lv_obj_t *modal=lv_obj_get_child(lv_screen_active(),-1);
+    lv_obj_t *editor=lv_obj_get_child(modal,3),*kb=lv_obj_get_child(modal,4);
+    assert(lv_obj_check_type(kb,&lv_keyboard_class));
+    const lv_keyboard_mode_t modes[]={LV_KEYBOARD_MODE_TEXT_LOWER,LV_KEYBOARD_MODE_TEXT_UPPER,LV_KEYBOARD_MODE_SPECIAL,LV_KEYBOARD_MODE_NUMBER};
+    for(size_t i=0;i<sizeof(modes)/sizeof(modes[0]);i++){
+        lv_keyboard_set_mode(kb,modes[i]);keyboard_bounds(kb,editor);lv_refr_now(d);
+    }
+    lv_keyboard_set_mode(kb,LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_refr_now(d);snapshot("tests/keyboard.pgm");
+    lv_buttonmatrix_t *matrix=(lv_buttonmatrix_t *)kb;
+    bool found=false;
+    for(uint32_t i=0;i<matrix->btn_cnt;i++){
+        if(strcmp(lv_buttonmatrix_get_button_text(kb,i),"q"))continue;
+        lv_buttonmatrix_set_selected_button(kb,i);lv_obj_send_event(kb,LV_EVENT_VALUE_CHANGED,NULL);found=true;break;
+    }
+    assert(found&&strcmp(lv_textarea_get_text(editor),"https://example.orgq")==0);
+    lv_obj_send_event(kb,LV_EVENT_READY,NULL);
+    assert(strcmp(submitted,"https://example.orgq")==0);
+    ui_prompt("Password","secret",true,capture);
+    modal=lv_obj_get_child(lv_screen_active(),-1);
+    editor=lv_obj_get_child(modal,3);kb=lv_obj_get_child(modal,4);
+    assert(lv_textarea_get_password_mode(editor));keyboard_bounds(kb,editor);
+    lv_obj_send_event(kb,LV_EVENT_CANCEL,NULL);
+    assert(strcmp(submitted,"https://example.orgq")==0);
+    puts("PASS: all four keyboard layouts and key bounds, text entry, submit, password and cancel.");
+}
+
 int main(void){
     static uint8_t buf[32*122+8] __attribute__((aligned(4)));
     lv_init();lv_display_t *d=lv_display_create(250,122);lv_display_set_color_format(d,LV_COLOR_FORMAT_I1);
@@ -40,7 +88,11 @@ int main(void){
         lv_obj_send_event(back,LV_EVENT_CLICKED,NULL);lv_refr_now(d);
     }
     snapshot("tests/setup.pgm");
-    ui_open(APP_BROWSER);browser_menu();lv_refr_now(d);
+    keyboard_test(d);
+    ui_open(APP_BROWSER);lv_refr_now(d);snapshot("tests/browser.pgm");
+    lv_obj_t *description=lv_obj_get_child(lv_obj_get_child(ui_body(),-1),0);
+    assert(strcmp(lv_label_get_text(description),"Enter a web address to read pages, view images and follow links.")==0);
+    browser_menu();lv_refr_now(d);snapshot("tests/browser_menu.pgm");
     ui_open(APP_MUSIC);music_menu();lv_refr_now(d);
     puts("PASS: five setup pages and back navigation, browser and music provider menus.");
     lv_font_glyph_dsc_t glyph={0};assert(lv_font_get_glyph_dsc(&moss_hand,&glyph,'M',0));assert(glyph.box_w>0);
