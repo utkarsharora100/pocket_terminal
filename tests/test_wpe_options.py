@@ -22,7 +22,7 @@ class WPEOptionsTest(unittest.TestCase):
         remote = Mock()
         selenium = types.ModuleType("selenium")
         selenium.webdriver = types.SimpleNamespace(Remote=remote)
-        with patch.dict(sys.modules, {"selenium": selenium,
+        with patch("browser_engine.wpe_connection",return_value="mock executor"),patch.dict(sys.modules, {"selenium": selenium,
                         "selenium.webdriver.common.options": options_module}):
             browser = WPE(driver_url="http://127.0.0.1:4444", cog="/usr/bin/cog")
             options = remote.call_args.kwargs["options"]

@@ -1,5 +1,5 @@
 """Actual browser engines with a common navigation/DOM/screenshot interface."""
-import os, pathlib, shutil, subprocess, time, base64, socket, urllib.request
+import os, pathlib, shutil, subprocess, time, base64, socket, urllib.request, importlib.util, tempfile
 from browser_address import normalize_url
 READABILITY=(pathlib.Path(__file__).parent/"vendor"/"Readability.js").read_text(encoding="utf-8")
 WIDTH,HEIGHT=320,120
@@ -75,19 +75,37 @@ def wpe_options(cog):
     })
     return options
 
+def wpe_connection(url):
+    from selenium.webdriver.remote.remote_connection import RemoteConnection
+    try:
+        from selenium.webdriver.remote.client_config import ClientConfig
+    except ImportError:
+        RemoteConnection.set_timeout(15)
+        return RemoteConnection(url,keep_alive=True)
+    return RemoteConnection(client_config=ClientConfig(remote_server_addr=url,timeout=15))
+
 class WPE:
     """Cog headless controlled through standard Selenium 4 remote WebDriver."""
     def __init__(self, driver_url=None, cog="/usr/bin/cog"):
         from selenium import webdriver
         self.process=None
         self.driver=None
+        self.runtime=None
         options=wpe_options(cog)
         try:
             if not driver_url:
                 with socket.socket() as sock:
                     sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
                 driver_url=f"http://127.0.0.1:{port}"
-                self.process=subprocess.Popen(["WPEWebDriver",f"--port={port}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                from browser_dependencies import wpe_problem
+                problem=wpe_problem()
+                if problem:raise RuntimeError(problem)
+                env=dict(os.environ)
+                if not env.get("XDG_RUNTIME_DIR"):
+                    self.runtime=tempfile.TemporaryDirectory(prefix="moss-wpe-")
+                    env["XDG_RUNTIME_DIR"]=self.runtime.name
+                print("WPE: starting WebDriver",flush=True)
+                self.process=subprocess.Popen(["WPEWebDriver",f"--port={port}"],env=env)
                 for _ in range(30):
                     try:
                         urllib.request.urlopen(driver_url+"/status",timeout=.5).close();break
@@ -95,7 +113,9 @@ class WPE:
                         if self.process.poll() is not None:raise RuntimeError("WPEWebDriver exited.")
                         time.sleep(.2)
                 else:raise RuntimeError("WPEWebDriver did not start.")
-            self.driver=webdriver.Remote(command_executor=driver_url,options=options)
+            print("WPE: opening Cog headless session",flush=True)
+            self.driver=webdriver.Remote(command_executor=wpe_connection(driver_url),options=options)
+            print("WPE: session created",flush=True)
             self.driver.set_page_load_timeout(25);self.driver.set_script_timeout(8)
             try:self.driver.set_window_size(WIDTH,HEIGHT)
             except Exception:pass
@@ -134,7 +154,12 @@ class WPE:
                 if self.process.poll() is None:self.process.terminate()
                 try:self.process.wait(timeout=5)
                 except subprocess.TimeoutExpired:self.process.kill();self.process.wait()
+            if self.runtime:self.runtime.cleanup();self.runtime=None
 def create(name,executable=None,profile=None,driver_url=None):
     if name=="wpe":return WPE(driver_url,executable or "/usr/bin/cog")
-    if name=="chromium":return Chromium(executable,profile)
+    if name=="chromium":
+        if importlib.util.find_spec("websocket"):
+            from chromium_cdp import ChromiumCDP
+            return ChromiumCDP(executable,profile)
+        return Chromium(executable,profile)
     raise ValueError("Unknown browser engine.")

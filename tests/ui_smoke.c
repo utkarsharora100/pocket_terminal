@@ -4,6 +4,7 @@
 #include "apps.h"
 #include "browser_history.h"
 #include "network_settings.h"
+#include "ink_pad.h"
 #include "lvgl/src/widgets/buttonmatrix/lv_buttonmatrix_private.h"
 #include <assert.h>
 #include <stdio.h>
@@ -158,6 +159,32 @@ static void music_test(lv_display_t *d){
     puts("PASS: native Spotify saved list, search navigation and non-overlapping controls.");
 }
 
+static void math_test(lv_display_t *d){
+    ui_open(APP_MATH);lv_refr_now(d);
+    assert(find_button(ui_body(),"New")&&find_button(ui_body(),"Undo")&&find_button(ui_body(),"Read"));
+    lv_obj_t *canvas=lv_obj_get_child(ui_body(),-1);
+    lv_area_t area;lv_obj_get_coords(canvas,&area);
+    assert(area.x1>=0&&area.x2<250&&area.y1>=21&&area.y2<122);
+    lv_obj_send_event(find_button(ui_body(),"Edit"),LV_EVENT_CLICKED,NULL);
+    lv_obj_t *modal=lv_obj_get_child(lv_screen_active(),-1);
+    lv_obj_t *editor=lv_obj_get_child(modal,3),*kb=lv_obj_get_child(modal,4);
+    keyboard_bounds(kb,editor);
+    lv_textarea_set_text(editor,"2x+1=5");
+    lv_obj_send_event(kb,LV_EVENT_READY,NULL);
+    for(int i=0;i<500&&service_busy();i++){usleep(10000);ui_poll();}
+    assert(!service_busy());lv_refr_now(d);
+    lv_obj_t *label=lv_obj_get_child(lv_obj_get_child(ui_body(),-1),0);
+    const char *result=lv_label_get_text(label);
+    assert(strstr(result,"x in {2}")||strstr(result,"No module named 'sympy'"));
+    lv_obj_send_event(find_button(ui_body(),"New"),LV_EVENT_CLICKED,NULL);
+    lv_refr_now(d);assert(!lv_obj_has_flag(canvas,LV_OBJ_FLAG_HIDDEN));
+    ink_pad test={0};test.count=2;test.strokes=1;test.points[0]=(lv_point_t){1,2};test.points[1]=(lv_point_t){3,4};
+    assert(ink_pad_write_scg(&test,service_path("test.scgink")));
+    FILE *f=fopen(service_path("test.scgink"),"r");assert(f);
+    char sample[64]={0};fread(sample,1,sizeof(sample)-1,f);fclose(f);
+    assert(!strcmp(sample,"SCG_INK\n1\n2\n1 2\n3 4\n"));
+    puts("PASS: Math app bounds, keyboard, equation service and stroke export.");
+}
 int main(void){
     static uint8_t buf[32*122+8] __attribute__((aligned(4)));
     lv_init();lv_display_t *d=lv_display_create(250,122);lv_display_set_color_format(d,LV_COLOR_FORMAT_I1);
@@ -186,6 +213,7 @@ int main(void){
     assert(strcmp(lv_label_get_text(description),"Enter a web address to read pages, view images and follow links.")==0);
     browser_menu();lv_refr_now(d);snapshot("tests/browser_menu.pgm");
     music_test(d);
+    math_test(d);
     puts("PASS: five setup pages and back navigation, browser and music provider menus.");
     lv_font_glyph_dsc_t glyph={0};assert(lv_font_get_glyph_dsc(&moss_hand,&glyph,'M',0));assert(glyph.box_w>0);
     ui_shutdown();lv_deinit();printf("PASS: %d mini-apps, %d navigation transitions, %u flush callbacks and real handwriting glyph.\n",count,count*2,flushes);

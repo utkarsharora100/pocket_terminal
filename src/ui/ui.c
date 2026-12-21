@@ -47,12 +47,12 @@ lv_obj_t *ui_button(lv_obj_t *parent,const char *text,int x,int y,int w,int h,lv
 }
 static void go(lv_event_t *e){ui_open((app_id)(intptr_t)lv_event_get_user_data(e));}
 static void show_home(void){
-    for(int i=APP_GADGETS;i<=APP_TERMINAL;i++){
+    for(int i=APP_GADGETS;i<=APP_SETTINGS;i++){
         const app_entry *a=entry(i);int j=i-1;
-        lv_obj_t *tile=ui_button(body,"",(j%3)*83+2,(j/3)*50+1,80,48,go,(void*)(intptr_t)i);
+        lv_obj_t *tile=ui_button(body,"",(j%4)*62+2,(j/4)*50+1,60,48,go,(void*)(intptr_t)i);
         lv_obj_set_style_border_width(tile,0,0);
         lv_obj_t *im=lv_image_create(tile);lv_image_set_src(im,a->icon);lv_obj_align(im,LV_ALIGN_TOP_MID,0,-1);
-        lv_obj_t *label=ui_label(tile,a->name,0,29,78,18);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+        lv_obj_t *label=ui_label(tile,a->name,0,29,58,18);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
     }
 }
 void ui_status(const char *text){

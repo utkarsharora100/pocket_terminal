@@ -6,5 +6,6 @@ void chat_open(void);void chat_menu(void);
 void notes_open(void);void notes_menu(void);
 void browser_open(void);void browser_menu(void);
 void terminal_app_open(void);void terminal_app_menu(void);
+void math_open(void);void math_menu(void);
 void settings_open(void);void settings_menu(void);
 #endif

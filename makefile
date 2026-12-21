@@ -8,7 +8,7 @@ CFLAGS ?= -O2 -Wall
 CFLAGS += -pthread -MMD -MP
 LDLIBS += -llgpio -lm -pthread -lutil
 
-APP_SRCS = main.c src/ui/ui.c \
+APP_SRCS = main.c src/ui/ui.c src/ui/ink_pad.c \
            src/middleware/epd_hal.c src/middleware/refresh_policy.c src/middleware/touch_hal.c \
            src/middleware/tick_hal.c \
            src/driver/DEV_Config.c src/driver/EPD_2in13_V4.c \

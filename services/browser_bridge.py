@@ -26,7 +26,10 @@ class Session:
         if mode not in ("smart","full"):raise ValueError("Unknown browser mode.")
         if action=="close":self.close();return {"text":"Browser session closed."}
         if action not in ("navigate","reload","back","forward","scroll","click","type","enter","view"):raise ValueError("Unknown browser action.")
-        if self.engine is None:self.engine=create(self.args.engine,self.args.executable,self.args.profile,self.args.driver_url)
+        if self.engine is None:
+            print(f"Starting renderer: {self.args.engine}",flush=True)
+            self.engine=create(self.args.engine,self.args.executable,self.args.profile,self.args.driver_url)
+            print(f"Renderer ready: {self.args.engine}",flush=True)
         e=self.engine
         if action=="navigate":e.navigate(str(request.get("value",""))[:2048])
         elif action=="reload":e.reload()
@@ -67,7 +70,9 @@ def handler(session,token):
                 if self.path=="/shutdown":session.stop=True;result={"text":"Stopping."}
                 else:result=session.execute(data)
                 status=200
-            except Exception as exc:result={"error":str(exc)[:1500]};status=422
+            except Exception as exc:
+                print(f"Browser error: {type(exc).__name__}: {exc}",flush=True)
+                result={"error":str(exc)[:1500]};status=422
             raw=json.dumps(result,ensure_ascii=False).encode()
             self.send_response(status);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(raw)));self.end_headers()
             try:self.wfile.write(raw)

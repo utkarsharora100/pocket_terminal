@@ -3,6 +3,7 @@ import importlib.util, json, os, pathlib, secrets, shutil, subprocess, sys, time
 import errno, fcntl, socket
 from contextlib import contextmanager
 from common import STATE,config,read_json,write_json,request
+from browser_dependencies import wpe_problem, chromium_problem
 ROOT=pathlib.Path(__file__).resolve().parent
 BRIDGE_PORT=9877
 
@@ -26,12 +27,17 @@ def browser_token():
         return stored["token"]
 def browser_engine():
     preferred=config().get("browser_engine","auto")
-    wpe=bool(shutil.which("cog") and shutil.which("WPEWebDriver") and importlib.util.find_spec("selenium"))
-    chrome=bool(importlib.util.find_spec("playwright") and (shutil.which("chromium") or shutil.which("chromium-browser")))
-    if preferred=="auto":return "wpe" if wpe else "chromium" if chrome else None
-    if preferred=="wpe" and wpe:return "wpe"
-    if preferred=="chromium" and chrome:return "chromium"
+    if preferred in ("auto","wpe") and not wpe_problem():return "wpe"
+    if preferred in ("auto","chromium") and not chromium_problem():return "chromium"
     return None
+
+def engine_failure():
+    preferred=config().get("browser_engine","auto")
+    messages=[]
+    if preferred in ("auto","wpe"):messages.append("WPE: "+(wpe_problem() or "available"))
+    if preferred in ("auto","chromium"):messages.append("Chromium: "+(chromium_problem() or "available"))
+    return "\n".join(messages)
+
 def browser_health(strict=False):
     req=urllib.request.Request(bridge_url()+"/health",headers={"Authorization":"Bearer "+browser_token()})
     try:
@@ -88,7 +94,7 @@ def _ensure_browser():
     if state:return state
     if not importlib.util.find_spec("PIL"):raise RuntimeError("Browser needs Pillow. Install python3-pil in the Pi environment running Moss.")
     engine=browser_engine()
-    if not engine:raise RuntimeError("Install Cog + WPEWebDriver + Selenium, or Chromium + Playwright. See the setup guide.")
+    if not engine:raise RuntimeError(engine_failure())
     args=[sys.executable,str(ROOT/"browser_bridge.py"),"--engine",engine,"--port",str(BRIDGE_PORT)]
     if engine=="chromium":args+=["--executable",shutil.which("chromium") or shutil.which("chromium-browser")]
     env=dict(os.environ,MOSS_BROWSER_TOKEN=browser_token())
@@ -131,10 +137,17 @@ def setup_browser(action,value=""):
     if action=="status":
         installed=browser_engine();health=browser_health()
         state=health.get("engine") if health else ("busy / port occupied" if port_in_use() else "stopped")
-        return f"Engine: {installed or 'missing'}\nBridge: {state}\nRendering: on demand, local Pi."
+        return f"Engine: {installed or 'missing'}\nBridge: {state}\nRendering: on demand, local Pi." + ("\n"+engine_failure() if not installed else "")
     if action=="start":
         health=ensure_browser()
-        raw,_,_=request(bridge_url()+"/v1/browser",{"action":"view","mode":"full"},token=browser_token(),timeout=45)
+        try:
+            raw,_,_=request(bridge_url()+"/v1/browser",{"action":"view","mode":"full"},token=browser_token(),timeout=55)
+        except urllib.error.HTTPError as exc:
+            try:detail=json.loads(exc.read(10000)).get("error")
+            except (ValueError,OSError):detail=None
+            raise RuntimeError(detail or f"Browser HTTP {exc.code}") from exc
+        except (TimeoutError,urllib.error.URLError) as exc:
+            raise RuntimeError(browser_failure("Browser renderer startup timed out. Check browser.log.")) from exc
         if not json.loads(raw).get("image"):raise RuntimeError("Browser returned no rendered frame.")
         return "Real browser renderer ready: "+health["engine"]
     if action=="stop":

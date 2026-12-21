@@ -88,6 +88,33 @@ The Pair button supports Just Works devices; PIN/passkey confirmation and
 keyboard entry require an interactive BlueZ agent outside Moss at present.
 No pairing credentials are automatically confirmed.
 
+### Handwritten math
+
+The **Math** mini-app records actual touch strokes instead of only pixels.
+Install its optional on-device recognition and algebra dependencies:
+
+```sh
+sh tools/install_math.sh
+```
+
+This compiles the external, GPLv3 Seshat recognizer in the Moss state directory
+and runs its sample expression. It requires Boost and Xerces-C, plus SymPy
+for symbolic calculations. No PC, cloud API, or internet is needed after
+installation. Compilation can take a while on a Pi Zero 2 W.
+
+Draw one expression at a time, tap **Read**, correct the recognized equation
+in the editable field, and tap OK. **New** clears the canvas; **Undo** removes
+the last stroke. **Edit** accepts typed expressions or a corrected recognition.
+
+Supported solver examples: `2(3+4)`, `1/2+sqrt(9)`, `2x+1=5`,
+`x^2-5x+6=0`, `diff(x^3,x)`, `integrate(x^2,x,0,1)`,
+and `limit(sin(x)/x,x,0)`. Fraction, square-root, power, integral,
+derivative, and limit notation have a conversion path from LaTeX.
+Results use exact symbolic values where supported, plus a decimal approximation
+for real non-integer numbers. The equation solver works over the reals, for one
+unknown. Recognition is not infallible; always review the transcription.
+Arbitrary prose word problems and general step-by-step derivations are not implemented.
+
 ### JavaScript browser
 
 WPE WebKit is the preferred low-resource engine. On Raspberry Pi OS releases
@@ -97,21 +124,22 @@ providing the following packages:
 sudo apt install cog wpewebkit-driver python3-selenium python3-pil
 ```
 
-The browser uses Cog's headless platform (the WPEBackend-fdo plug-in must be
-available) with WPEWebDriver and Selenium 4. WPE capabilities are sent through
-the standard remote options interface, including on older Selenium 4 releases. WPE's headless support and package
-availability depend on the distro build. If it fails, use Chromium:
+Cog 0.12 or later is required for stable WebDriver automation. Older
+Cog versions (such as Bullseye's 0.8.1) cannot start this renderer.
+If your distribution lacks compatible Cog or headless support, install Chromium.
+Choose the package provided by your OS:
 
 ```sh
-sudo apt install chromium python3-venv python3-pil
-python3 -m venv --system-site-packages .venv
-source .venv/bin/activate
-pip install playwright
+sudo apt install chromium-browser python3-websocket python3-pil
+# Debian instead of Raspberry Pi OS, if chromium-browser is unavailable:
+# sudo apt install chromium python3-websocket python3-pil
+python3 services/main.py browser-setup engine chromium
+python3 services/main.py browser-setup start
 ```
 
-Run Moss from the activated environment so its Python subprocess can import
-Playwright. The system Chromium is used, not a separate downloaded Chrome.
-On ARM32, prefer WPE because Playwright support can vary. Do not disable the
+Chromium uses the local DevTools Protocol via websocket-client, with no
+Playwright download required. Existing Playwright installations remain supported.
+The system Chromium is used directly. Do not disable the
 browser sandbox or run Moss as root. In **Settings → Browser**, select Auto,
 WPE or Chromium, then Start to test the actual renderer. Status displays the
 local bridge and dependency state. Bridge launches and engine changes are

@@ -8,6 +8,7 @@ extern const lv_image_dsc_t moss_chat;
 extern const lv_image_dsc_t moss_notes;
 extern const lv_image_dsc_t moss_browser;
 extern const lv_image_dsc_t moss_terminal;
+extern const lv_image_dsc_t moss_math;
 extern const lv_image_dsc_t moss_sprite;
 extern const lv_image_dsc_t moss_sprite_idle;
 extern const lv_image_dsc_t moss_sprite_awake;
