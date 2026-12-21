@@ -1,8 +1,10 @@
 import json, base64, os, urllib.error
 from common import STATE,config,request
 from local_runtime import browser_token,ensure_browser
+from browser_address import normalize_url,remember
 def browse(mode,action,value=""):
     if mode not in ("smart","full"):raise ValueError("Invalid browser mode.")
+    if action=="navigate":value=normalize_url(value)
     url="http://127.0.0.1:9877"
     token=browser_token()
     if action=="close":
@@ -14,7 +16,9 @@ def browse(mode,action,value=""):
         try:detail=json.loads(error.read(10000)).get("error")
         except Exception:detail=None
         raise RuntimeError(detail or f"Browser bridge HTTP {error.code}") from error
-    data=json.loads(raw);name="page.rgb" if mode=="full" else "reader.rgb";path=STATE/name;path.unlink(missing_ok=True)
+    data=json.loads(raw)
+    if action=="navigate":remember(data.get("url") or value)
+    name="page.rgb" if mode=="full" else "reader.rgb";path=STATE/name;path.unlink(missing_ok=True)
     if data.get("image"):
         image=base64.b64decode(data["image"],validate=True)
         expected=244*70*2 if mode=="full" else 104*64*2

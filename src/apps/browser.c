@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "apps.h"
+#include "browser_history.h"
 #include <stdio.h>
 #include <string.h>
 static uint8_t pixels[104*64*2],full_pixels[244*70*2];
@@ -33,7 +34,7 @@ static void tap(lv_event_t *e){
     int x=p.x-a.x1,y=p.y-a.y1;if(x<0||x>=244||y<0||y>=70)return;
     char value[40];snprintf(value,sizeof(value),"%.5f,%.5f",(x+.5)/244.0,(y+.5)/70.0);action("click",value);
 }
-static void enter(lv_event_t *e){(void)e;ui_prompt("Web address",last,false,browse);}
+static void enter(lv_event_t *e){(void)e;browser_history_load();ui_prompt_suggest("Web address","",browse,browser_history_suggest);}
 static void reload(lv_event_t *e){(void)e;if(!strcmp(mode,"lite")){if(*last)ui_request_cb(loaded,"browse",last,NULL,NULL);}else action("reload","");}
 static void back(lv_event_t *e){(void)e;action("back","");}
 static void scroll(lv_event_t *e){action("scroll",lv_event_get_user_data(e));}

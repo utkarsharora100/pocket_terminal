@@ -99,6 +99,12 @@ browser sandbox or run Moss as root. In **Settings → Browser**, select Auto,
 WPE or Chromium, then Start to test the actual renderer. Status displays the
 local bridge and dependency state. The local browser starts it automatically
 on the first request. Use **Browser → Mode** to select Text, Reader or Page.
+Enter domains such as `google.com` without typing a scheme. The browser adds
+HTTPS, including known canonical www aliases, and preserves explicit HTTP URLs
+and subdomains. While typing, tap the suggested address above the keyboard to
+complete it. Suggestions use common domains and the 32 most recently visited
+origins stored locally in `browser-history.txt`; paths and query strings are
+not stored and typing is never sent to a remote suggestion service.
 Tap the rendered web page, use Type for focused inputs, and use the App actions
 menu for Enter, reload and forward. Reader mode has a selectable link list.
 Switching engines closes the old session; browser credentials are not shared

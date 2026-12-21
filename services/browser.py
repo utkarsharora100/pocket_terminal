@@ -1,6 +1,7 @@
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 from common import request, STATE
+from browser_address import normalize_url, remember
 class Reader(HTMLParser):
     def __init__(self):
         super().__init__(); self.parts=[]; self.images=[]; self.links=[]; self.ignore=0
@@ -17,11 +18,12 @@ class Reader(HTMLParser):
     def handle_data(self,data):
         if not self.ignore: self.parts.append(" ".join(data.split())+" ")
 def page(url):
-    if "://" not in url: url="https://"+url
+    url=normalize_url(url)
     image_file=STATE/"reader.rgb"
     image_file.unlink(missing_ok=True)
     (STATE/"browser-links.txt").unlink(missing_ok=True)
     raw,final,mime=request(url,limit=1_500_000)
+    remember(final)
     if mime.startswith("image/"): image(raw)
     elif mime in ("text/html","application/xhtml+xml"):
         parser=Reader(); parser.feed(raw.decode("utf-8","replace"))

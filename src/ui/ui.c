@@ -10,6 +10,9 @@
 static lv_obj_t *screen,*body,*header,*heading,*clock_label,*sprite,*status,*popup,*editor,*output;
 static app_id current;
 static text_done on_text;
+static text_suggest on_suggest;
+static lv_obj_t *suggestion_button,*prompt_title;
+static char suggestion[2048];
 static char theme[16]="Forest";
 static int last_minute=-1;
 static uint32_t mood_tick;
@@ -57,7 +60,7 @@ void ui_status(const char *text){
     lv_image_set_src(sprite,service_busy()?&moss_sprite_awake:&moss_sprite_wink);
     mood_tick=lv_tick_get();mood_pending=true;
 }
-void ui_menu_close(void){if(popup){lv_obj_delete(popup);popup=NULL;editor=NULL;on_text=NULL;}}
+void ui_menu_close(void){if(popup){lv_obj_delete(popup);popup=NULL;editor=NULL;on_text=NULL;on_suggest=NULL;suggestion_button=NULL;prompt_title=NULL;suggestion[0]=0;}}
 void ui_open(app_id id){
     ui_menu_close();service_cancel();current=id;output=NULL;lv_obj_clean(body);lv_obj_scroll_to_y(body,0,LV_ANIM_OFF);
     const app_entry *a=entry(id);lv_label_set_text(heading,a?a->name:"Moss Mayhem");ui_status("");
@@ -79,9 +82,29 @@ static void prompt_submit(lv_event_t *e){
     char copy[2048];snprintf(copy,sizeof(copy),"%s",lv_textarea_get_text(editor));text_done done=on_text;
     ui_menu_close();if(done)done(copy);
 }
-void ui_prompt(const char *title,const char *initial,bool password,text_done done){
+static void update_suggestion(lv_event_t *e){
+    (void)e;if(!on_suggest||!editor||!suggestion_button)return;
+    const char *candidate=on_suggest(lv_textarea_get_text(editor));
+    if(!candidate||!*candidate){
+        suggestion[0]=0;lv_obj_add_flag(suggestion_button,LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(prompt_title,LV_OBJ_FLAG_HIDDEN);return;
+    }
+    if(strcmp(suggestion,candidate)){
+        snprintf(suggestion,sizeof(suggestion),"%s",candidate);
+        const char *label=!strncmp(suggestion,"https://",8)?suggestion+8:suggestion;
+        lv_label_set_text(lv_obj_get_child(suggestion_button,0),label);
+    }
+    lv_obj_add_flag(prompt_title,LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(suggestion_button,LV_OBJ_FLAG_HIDDEN);
+}
+static void accept_suggestion(lv_event_t *e){
+    (void)e;if(!editor||!*suggestion)return;
+    char copy[sizeof(suggestion)];snprintf(copy,sizeof(copy),"%s",suggestion);
+    lv_textarea_set_text(editor,copy);lv_textarea_set_cursor_pos(editor,LV_TEXTAREA_CURSOR_LAST);
+}
+static void prompt_create(const char *title,const char *initial,bool password,text_done done,text_suggest suggest){
     ui_menu_close();popup=panel(screen,0,0,250,122);
-    ui_label(popup,title,3,0,141,18);
+    prompt_title=ui_label(popup,title,3,0,141,18);
     ui_button(popup,"OK",146,0,50,21,prompt_submit,NULL);ui_button(popup,"Cancel",198,0,51,21,prompt_cancel,NULL);
     editor=lv_textarea_create(popup);lv_textarea_set_one_line(editor,true);
     /* A blinking cursor would trigger endless physical e-paper refreshes. */
@@ -106,6 +129,19 @@ void ui_prompt(const char *title,const char *initial,bool password,text_done don
     lv_obj_set_style_text_font(kb,&lv_font_montserrat_12,LV_PART_ITEMS);
     lv_obj_add_event_cb(kb,prompt_submit,LV_EVENT_READY,NULL);lv_obj_add_event_cb(kb,prompt_cancel,LV_EVENT_CANCEL,NULL);
     on_text=done;
+    if(suggest&&!password){
+        on_suggest=suggest;
+        suggestion_button=ui_button(popup,"",1,0,143,21,accept_suggestion,NULL);
+        lv_obj_add_flag(suggestion_button,LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_event_cb(editor,update_suggestion,LV_EVENT_VALUE_CHANGED,NULL);
+        update_suggestion(NULL);
+    }
+}
+void ui_prompt(const char *title,const char *initial,bool password,text_done done){
+    prompt_create(title,initial,password,done,NULL);
+}
+void ui_prompt_suggest(const char *title,const char *initial,text_done done,text_suggest suggest){
+    prompt_create(title,initial,false,done,suggest);
 }
 void ui_output_clear(void){if(output){lv_obj_delete(output);output=NULL;}}
 lv_obj_t *ui_output_image(const char *text,const lv_image_dsc_t *image){

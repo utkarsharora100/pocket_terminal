@@ -2,6 +2,7 @@
 #include "ui.h"
 #include "assets.h"
 #include "apps.h"
+#include "browser_history.h"
 #include "lvgl/src/widgets/buttonmatrix/lv_buttonmatrix_private.h"
 #include <assert.h>
 #include <stdio.h>
@@ -82,6 +83,35 @@ static lv_obj_t *find_button(lv_obj_t *root,const char *text){
     }
     return NULL;
 }
+
+static void address_test(lv_display_t *d){
+    FILE *f=fopen(service_path("browser-history.txt"),"w");assert(f);
+    fputs("https://moss.example\nhttp://localhost:8080\n",f);fclose(f);
+    ui_open(APP_BROWSER);lv_refr_now(d);
+    lv_obj_t *url=find_button(ui_body(),"URL");assert(url);
+    lv_obj_send_event(url,LV_EVENT_CLICKED,NULL);
+    lv_obj_t *modal=lv_obj_get_child(lv_screen_active(),-1);
+    lv_obj_t *editor=lv_obj_get_child(modal,3),*kb=lv_obj_get_child(modal,4);
+    lv_obj_t *suggest=lv_obj_get_child(modal,5);
+    assert(lv_obj_has_flag(suggest,LV_OBJ_FLAG_HIDDEN));
+    lv_textarea_set_text(editor,"goo");lv_refr_now(d);
+    assert(!lv_obj_has_flag(suggest,LV_OBJ_FLAG_HIDDEN));
+    assert(!strcmp(lv_label_get_text(lv_obj_get_child(suggest,0)),"www.google.com"));
+    keyboard_bounds(kb,editor);snapshot("tests/address_suggest.pgm");
+    lv_obj_send_event(suggest,LV_EVENT_CLICKED,NULL);
+    assert(!strcmp(lv_textarea_get_text(editor),"https://www.google.com"));
+    assert(lv_obj_has_flag(suggest,LV_OBJ_FLAG_HIDDEN));
+    lv_textarea_set_text(editor,"mos");lv_refr_now(d);
+    assert(!strcmp(lv_label_get_text(lv_obj_get_child(suggest,0)),"moss.example"));
+    lv_obj_send_event(suggest,LV_EVENT_CLICKED,NULL);
+    assert(!strcmp(lv_textarea_get_text(editor),"https://moss.example"));
+    lv_textarea_set_text(editor,"http://loc");
+    assert(!lv_obj_has_flag(suggest,LV_OBJ_FLAG_HIDDEN));
+    lv_obj_send_event(suggest,LV_EVENT_CLICKED,NULL);
+    assert(!strcmp(lv_textarea_get_text(editor),"http://localhost:8080"));
+    lv_obj_send_event(kb,LV_EVENT_CANCEL,NULL);
+    puts("PASS: address autocomplete from common sites and local history, explicit HTTP and keyboard bounds.");
+}
 static void music_test(lv_display_t *d){
     ui_open(APP_MUSIC);lv_refr_now(d);snapshot("tests/music.pgm");
     music_menu();lv_refr_now(d);
@@ -124,6 +154,7 @@ int main(void){
     }
     snapshot("tests/setup.pgm");
     keyboard_test(d);
+    address_test(d);
     ui_open(APP_BROWSER);lv_refr_now(d);snapshot("tests/browser.pgm");
     lv_obj_t *description=lv_obj_get_child(lv_obj_get_child(ui_body(),-1),0);
     assert(strcmp(lv_label_get_text(description),"Enter a web address to read pages, view images and follow links.")==0);

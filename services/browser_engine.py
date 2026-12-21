@@ -1,6 +1,6 @@
 """Actual browser engines with a common navigation/DOM/screenshot interface."""
 import os, pathlib, shutil, subprocess, time, base64, socket, urllib.request
-from urllib.parse import urlsplit
+from browser_address import normalize_url
 READABILITY=(pathlib.Path(__file__).parent/"vendor"/"Readability.js").read_text(encoding="utf-8")
 WIDTH,HEIGHT=320,120
 READER_SCRIPT="""() => {
@@ -12,10 +12,7 @@ READER_SCRIPT="""() => {
     return {title:article?.title||document.title,text:(article?.textContent||document.body?.innerText||'').slice(0,14000),links, url:location.href};
 }"""
 def valid_url(url):
-    if "://" not in url:url="https://"+url
-    parts=urlsplit(url)
-    if parts.scheme not in ("http","https") or not parts.hostname or parts.username or parts.password:raise ValueError("Only HTTP(S) navigation without embedded credentials is allowed.")
-    return url
+    return normalize_url(url)
 class Chromium:
     def __init__(self, executable=None, profile=None):
         from playwright.sync_api import sync_playwright
