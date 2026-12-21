@@ -100,7 +100,11 @@ sh tools/install_math.sh
 This compiles the external, GPLv3 Seshat recognizer in the Moss state directory
 and runs its sample expression. It requires Boost and Xerces-C, plus SymPy
 for symbolic calculations. No PC, cloud API, or internet is needed after
-installation. Compilation can take a while on a Pi Zero 2 W.
+installation. Compilation can take a while on a Pi Zero 2 W. The installer automatically applies
+the [upstream C++11 compatibility patch](https://github.com/falvaro/seshat/pull/20)
+by danipozo against the pinned Seshat revision, then performs a clean build.
+If a previous installation failed on GCC 10 with ambiguous Boost tuple or
+minmax calls, rerun the updated installer; it reuses that checkout.
 
 Draw one expression at a time, tap **Read**, correct the recognized equation
 in the editable field, and tap OK. **New** clears the canvas; **Undo** removes
