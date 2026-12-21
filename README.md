@@ -80,7 +80,8 @@ sudo apt install cog wpewebkit-driver python3-selenium
 ```
 
 The browser uses Cog's headless platform (the WPEBackend-fdo plug-in must be
-available) with WPEWebDriver and Selenium. WPE's headless support and package
+available) with WPEWebDriver and Selenium 4. WPE capabilities are sent through
+the standard remote options interface, including on older Selenium 4 releases. WPE's headless support and package
 availability depend on the distro build. If it fails, use Chromium:
 
 ```sh
@@ -167,7 +168,13 @@ and verifies a PNG screenshot; no mock browser is used.
 Only the LVGL thread creates and modifies LVGL objects. Rendering produces a
 logical 250×122 framebuffer, coalesced by the e-paper worker. Physical refresh
 speed is limited by the panel; the application avoids continuous animation.
-The full refresh interval is conservative and must be measured on hardware.
+Only a changed completed frame queues a refresh. Updates settle for 100 ms
+(up to 300 ms during continuous input), and the worker waits at least 200 ms
+after a physical update before starting another. The text cursor does not blink.
+The first screen uses a full refresh; after ten actual partial updates, the next
+changed frame receives a full refresh to clear ghosting. After each update the
+panel sleeps; partial updates restore the previous image plane before sending
+the new image. These initial timing values must be checked on the physical HAT.
 
 State is stored in `~/.local/share/moss-mayhem`; override with `MOSS_STATE`.
 Audio files default to `~/Music`; override with `MOSS_MUSIC`. Stored notes and

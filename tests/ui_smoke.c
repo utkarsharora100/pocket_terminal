@@ -44,6 +44,7 @@ static void keyboard_test(lv_display_t *d){
     lv_obj_t *modal=lv_obj_get_child(lv_screen_active(),-1);
     lv_obj_t *editor=lv_obj_get_child(modal,3),*kb=lv_obj_get_child(modal,4);
     assert(lv_obj_check_type(kb,&lv_keyboard_class));
+    assert(lv_obj_get_style_anim_duration(editor,LV_PART_CURSOR)==0);
     const lv_keyboard_mode_t modes[]={LV_KEYBOARD_MODE_TEXT_LOWER,LV_KEYBOARD_MODE_TEXT_UPPER,LV_KEYBOARD_MODE_SPECIAL,LV_KEYBOARD_MODE_NUMBER};
     for(size_t i=0;i<sizeof(modes)/sizeof(modes[0]);i++){
         lv_keyboard_set_mode(kb,modes[i]);keyboard_bounds(kb,editor);lv_refr_now(d);

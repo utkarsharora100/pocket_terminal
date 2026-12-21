@@ -2,33 +2,57 @@
 #include "EPD_2in13_V4.h"
 #include "DEV_Config.h"
 #include "GT1151.h"
+#include "refresh_policy.h"
+#include <time.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <string.h>
 #define WIDTH 250
 #define HEIGHT 122
 #define FRAME_BYTES (16*WIDTH)
-#define FULL_INTERVAL 5
 static uint8_t stage[FRAME_BYTES],queued[FRAME_BYTES];
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t changed=PTHREAD_COND_INITIALIZER;
+static pthread_cond_t changed;
 static pthread_t thread;
-static bool active,pending,stopping;
+static bool active,queued_valid,stopping;
+static epd_refresh_policy policy;
 static atomic_bool failed;
 extern int IIC_Address;
+static uint64_t now_ms(void){
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (uint64_t)ts.tv_sec*1000+ts.tv_nsec/1000000;
+}
 static void *refresh_worker(void *arg){
-    (void)arg;uint8_t frame[FRAME_BYTES],previous[FRAME_BYTES];memset(previous,255,sizeof(previous));
-    int count=FULL_INTERVAL;bool first=true;
+    (void)arg;
+    uint8_t frame[FRAME_BYTES],previous[FRAME_BYTES];
     while(1){
         pthread_mutex_lock(&lock);
-        while(!pending&&!stopping)pthread_cond_wait(&changed,&lock);
+        while(!stopping){
+            if(!policy.pending){pthread_cond_wait(&changed,&lock);continue;}
+            uint64_t due=epd_refresh_deadline(&policy);
+            if(now_ms()>=due)break;
+            struct timespec deadline={.tv_sec=due/1000,.tv_nsec=(due%1000)*1000000};
+            pthread_cond_timedwait(&changed,&lock,&deadline);
+        }
         if(stopping){pthread_mutex_unlock(&lock);break;}
-        memcpy(frame,queued,sizeof(frame));pending=false;pthread_mutex_unlock(&lock);
+        memcpy(frame,queued,sizeof(frame));policy.pending=false;
+        bool first=!policy.displayed,full=epd_refresh_full(&policy);
+        pthread_mutex_unlock(&lock);
+
+        /* Compare against the actual last successful panel update. */
         if(!first&&!memcmp(frame,previous,sizeof(frame)))continue;
-        if(count>=FULL_INTERVAL){EPD_2in13_V4_Init(EPD_2IN13_V4_FULL);EPD_2in13_V4_Display_Base(frame);count=0;}
-        else {EPD_2in13_V4_Init(EPD_2IN13_V4_PART);EPD_2in13_V4_Display_Partial_Wait(frame);count++;}
-        EPD_2in13_V4_Sleep();if(EPD_2in13_V4_Failed()){atomic_store(&failed,true);break;}
-        memcpy(previous,frame,sizeof(frame));first=false;
+        EPD_2in13_V4_Init(full?EPD_2IN13_V4_FULL:EPD_2IN13_V4_PART);
+        if(!EPD_2in13_V4_Failed()){
+            if(full)EPD_2in13_V4_Display_Base(frame);
+            else EPD_2in13_V4_Display_Diff(previous,frame);
+        }
+        if(!EPD_2in13_V4_Failed())EPD_2in13_V4_Sleep();
+        if(EPD_2in13_V4_Failed()){atomic_store(&failed,true);break;}
+        memcpy(previous,frame,sizeof(frame));
+        pthread_mutex_lock(&lock);
+        epd_refresh_completed(&policy,full,now_ms());
+        pthread_mutex_unlock(&lock);
     }
     return NULL;
 }
@@ -36,16 +60,22 @@ bool epd_hal_init(void){
     IIC_Address=0x14;atomic_store(&failed,false);
     if(DEV_ModuleInit()!=0)return false;
     memset(stage,255,sizeof(stage));GT_Init();
-    EPD_2in13_V4_Init(EPD_2IN13_V4_FULL);
-    EPD_2in13_V4_Clear();EPD_2in13_V4_Sleep();
-    if(EPD_2in13_V4_Failed()){DEV_ModuleExit();return false;}
-    pending=false;stopping=false;
-    if(pthread_create(&thread,NULL,refresh_worker,NULL)){DEV_ModuleExit();return false;}
+    /* The first rendered screen establishes both RAM planes; no blank flash. */
+    policy=(epd_refresh_policy){0};queued_valid=false;stopping=false;
+    pthread_condattr_t attr;
+    if(pthread_condattr_init(&attr)){DEV_ModuleExit();return false;}
+    int rc=pthread_condattr_setclock(&attr,CLOCK_MONOTONIC);
+    if(!rc)rc=pthread_cond_init(&changed,&attr);
+    pthread_condattr_destroy(&attr);
+    if(rc){DEV_ModuleExit();return false;}
+    if(pthread_create(&thread,NULL,refresh_worker,NULL)){
+        pthread_cond_destroy(&changed);DEV_ModuleExit();return false;
+    }
     active=true;return true;
 }
 bool epd_hal_failed(void){return atomic_load(&failed);}
 void epd_hal_shutdown(void){
-    if(active){pthread_mutex_lock(&lock);stopping=true;pthread_cond_signal(&changed);pthread_mutex_unlock(&lock);pthread_join(thread,NULL);active=false;DEV_ModuleExit();}
+    if(active){pthread_mutex_lock(&lock);stopping=true;pthread_cond_signal(&changed);pthread_mutex_unlock(&lock);pthread_join(thread,NULL);pthread_cond_destroy(&changed);active=false;DEV_ModuleExit();}
 }
 void epd_hal_flush(lv_display_t *disp,const lv_area_t *area,uint8_t *px_map){
     px_map+=8;int stride=(area->x2-area->x1+8)/8;
@@ -56,7 +86,12 @@ void epd_hal_flush(lv_display_t *disp,const lv_area_t *area,uint8_t *px_map){
         if(px_map[src]&(1<<bit))stage[dest]|=mask;else stage[dest]&=(uint8_t)~mask;
     }
     if(lv_display_flush_is_last(disp)&&active&&!epd_hal_failed()){
-        pthread_mutex_lock(&lock);memcpy(queued,stage,sizeof(stage));pending=true;pthread_cond_signal(&changed);pthread_mutex_unlock(&lock);
+        pthread_mutex_lock(&lock);
+        if(!queued_valid||memcmp(queued,stage,sizeof(stage))){
+            memcpy(queued,stage,sizeof(stage));queued_valid=true;
+            epd_refresh_changed(&policy,now_ms());pthread_cond_signal(&changed);
+        }
+        pthread_mutex_unlock(&lock);
     }
     lv_display_flush_ready(disp);
 }

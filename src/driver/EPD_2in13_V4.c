@@ -208,10 +208,10 @@ void EPD_2in13_V4_Init(UBYTE Mode)
 	}
 	else if(Mode == EPD_2IN13_V4_PART)
 	{
-		//Reset
-		DEV_Digital_Write(EPD_RST_PIN, 0);
-		DEV_Delay_ms(1);
-		DEV_Digital_Write(EPD_RST_PIN, 1);
+		// Wake from deep sleep once, before loading the image planes.
+		EPD_2in13_V4_Reset();
+		EPD_2in13_V4_ReadBusy();
+		if(busy_failed)return;
 
 		EPD_2in13_V4_SendCommand(0x3C); //BorderWavefrom
 		EPD_2in13_V4_SendData(0x80);	
@@ -338,18 +338,30 @@ function :	Refresh a base image
 parameter:
 	Image : Image data	
 ******************************************************************************/
-void EPD_2in13_V4_Display_Base(UBYTE *Image)
-{  
-	UWORD Width, Height;
-    Width = (EPD_2in13_V4_WIDTH % 8 == 0)? (EPD_2in13_V4_WIDTH / 8 ): (EPD_2in13_V4_WIDTH / 8 + 1);
-    Height = EPD_2in13_V4_HEIGHT;
-	
-	EPD_2in13_V4_SendCommand(0x24);   //Write Black and White image to RAM
-    EPD_2IN13_V4_SendData2(Image, Width*Height);
+static void EPD_2in13_V4_WriteFrame(UBYTE command, UBYTE *image)
+{
+    const UDOUBLE size=((EPD_2in13_V4_WIDTH+7)/8)*EPD_2in13_V4_HEIGHT;
+    EPD_2in13_V4_SetCursor(0,0);
+    EPD_2in13_V4_SendCommand(command);
+    EPD_2IN13_V4_SendData2(image,size);
+}
 
-	EPD_2in13_V4_SendCommand(0x26);   //Write Black and White image to RAM
-    EPD_2IN13_V4_SendData2(Image, Width*Height);
-	EPD_2in13_V4_TurnOnDisplay();	
+void EPD_2in13_V4_Display_Base(UBYTE *Image)
+{
+    if(busy_failed)return;
+    EPD_2in13_V4_WriteFrame(0x24,Image);
+    EPD_2in13_V4_WriteFrame(0x26,Image);
+    EPD_2in13_V4_TurnOnDisplay();
+}
+
+/* Called after PART initialization. Deep sleep does not guarantee RAM contents:
+ * restore the last visible image in the reference plane before the new image. */
+void EPD_2in13_V4_Display_Diff(UBYTE *previous, UBYTE *next)
+{
+    if(busy_failed)return;
+    EPD_2in13_V4_WriteFrame(0x26,previous);
+    EPD_2in13_V4_WriteFrame(0x24,next);
+    EPD_2in13_V4_TurnOnDisplay_Partial_Wait();
 }
 
 /******************************************************************************

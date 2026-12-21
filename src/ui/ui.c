@@ -84,6 +84,8 @@ void ui_prompt(const char *title,const char *initial,bool password,text_done don
     ui_label(popup,title,3,0,141,18);
     ui_button(popup,"OK",146,0,50,21,prompt_submit,NULL);ui_button(popup,"Cancel",198,0,51,21,prompt_cancel,NULL);
     editor=lv_textarea_create(popup);lv_textarea_set_one_line(editor,true);
+    /* A blinking cursor would trigger endless physical e-paper refreshes. */
+    lv_obj_set_style_anim_duration(editor,0,LV_PART_CURSOR);
     lv_textarea_set_max_length(editor,2000);lv_textarea_set_password_mode(editor,password);
     lv_obj_set_style_text_font(editor,&lv_font_montserrat_12,0);lv_obj_set_style_pad_all(editor,2,0);
     lv_obj_set_size(editor,248,21);lv_obj_align(editor,LV_ALIGN_TOP_LEFT,1,21);

@@ -61,32 +61,51 @@ class Chromium:
         finally:
             if self.browser:self.browser.close()
             self.p.stop()
+def wpe_options(cog):
+    """Build the WPE WebDriver capability without the newer WPE-specific class."""
+    from selenium.webdriver.common.options import BaseOptions
+    class Options(BaseOptions):
+        @property
+        def default_capabilities(self):
+            return {}
+        def to_capabilities(self):
+            return self.capabilities
+    options=Options()
+    # Cog is a different browser from the driver's default MiniBrowser.
+    options.capabilities.clear()
+    options.set_capability("wpe:browserOptions",{
+        "binary":cog,"args":["--automation","--platform=headless"]
+    })
+    return options
+
 class WPE:
-    """Cog headless + WPEWebDriver via Selenium's documented WPE options."""
+    """Cog headless controlled through standard Selenium 4 remote WebDriver."""
     def __init__(self, driver_url=None, cog="/usr/bin/cog"):
         from selenium import webdriver
         self.process=None
-        if not driver_url:
-            with socket.socket() as sock:
-                sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-            driver_url=f"http://127.0.0.1:{port}"
-            self.process=subprocess.Popen(["WPEWebDriver",f"--port={port}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            for _ in range(30):
-                try:
-                    urllib.request.urlopen(driver_url+"/status",timeout=.5).close();break
-                except OSError:
-                    if self.process.poll() is not None:raise RuntimeError("WPEWebDriver exited.")
-                    time.sleep(.2)
-            else:self.process.terminate();self.process.wait();raise RuntimeError("WPEWebDriver did not start.")
-        options=webdriver.WPEWebKitOptions();options.capabilities.clear()
-        options.binary_location=cog;options.add_argument("--automation");options.add_argument("--platform=headless")
-        try:self.driver=webdriver.Remote(command_executor=driver_url,options=options)
+        self.driver=None
+        options=wpe_options(cog)
+        try:
+            if not driver_url:
+                with socket.socket() as sock:
+                    sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
+                driver_url=f"http://127.0.0.1:{port}"
+                self.process=subprocess.Popen(["WPEWebDriver",f"--port={port}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                for _ in range(30):
+                    try:
+                        urllib.request.urlopen(driver_url+"/status",timeout=.5).close();break
+                    except OSError:
+                        if self.process.poll() is not None:raise RuntimeError("WPEWebDriver exited.")
+                        time.sleep(.2)
+                else:raise RuntimeError("WPEWebDriver did not start.")
+            self.driver=webdriver.Remote(command_executor=driver_url,options=options)
+            self.driver.set_page_load_timeout(25);self.driver.set_script_timeout(8)
+            try:self.driver.set_window_size(WIDTH,HEIGHT)
+            except Exception:pass
         except BaseException:
-            if self.process:self.process.terminate();self.process.wait()
+            try:self.close()
+            except Exception:pass
             raise
-        self.driver.set_page_load_timeout(25);self.driver.set_script_timeout(8)
-        try:self.driver.set_window_size(WIDTH,HEIGHT)
-        except Exception:pass
     def settle(self):time.sleep(.6)
     def navigate(self,url):self.driver.get(valid_url(url));self.settle()
     def reload(self):self.driver.refresh();self.settle()
@@ -111,9 +130,13 @@ class WPE:
             except Exception:pass
         return None
     def close(self):
-        try:self.driver.quit()
+        try:
+            if self.driver:self.driver.quit()
         finally:
-            if self.process:self.process.terminate();self.process.wait(timeout=5)
+            if self.process:
+                if self.process.poll() is None:self.process.terminate()
+                try:self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:self.process.kill();self.process.wait()
 def create(name,executable=None,profile=None,driver_url=None):
     if name=="wpe":return WPE(driver_url,executable or "/usr/bin/cog")
     if name=="chromium":return Chromium(executable,profile)

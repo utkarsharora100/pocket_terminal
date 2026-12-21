@@ -48,6 +48,7 @@ void EPD_2in13_V4_Clear_Black(void);
 void EPD_2in13_V4_Display(UBYTE *Image);
 void EPD_2in13_V4_Display_Fast(UBYTE *Image);
 void EPD_2in13_V4_Display_Base(UBYTE *Image);
+void EPD_2in13_V4_Display_Diff(UBYTE *previous, UBYTE *next);
 void EPD_2in13_V4_Display_Partial(UBYTE *Image);
 void EPD_2in13_V4_Display_Partial_Wait(UBYTE *Image);
 void EPD_2in13_V4_Sleep(void);
