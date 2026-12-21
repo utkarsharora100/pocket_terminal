@@ -14,7 +14,7 @@ uint64_t epd_refresh_deadline(const epd_refresh_policy *p){
 }
 
 bool epd_refresh_full(const epd_refresh_policy *p){
-    return !p->displayed||p->partials>=EPD_PARTIAL_LIMIT;
+    return !p->displayed||p->partials>=EPD_FULL_REFRESH_INTERVAL-1u;
 }
 
 void epd_refresh_completed(epd_refresh_policy *p, bool full, uint64_t now){

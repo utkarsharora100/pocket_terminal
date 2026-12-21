@@ -42,12 +42,9 @@ static void *refresh_worker(void *arg){
 
         /* Compare against the actual last successful panel update. */
         if(!first&&!memcmp(frame,previous,sizeof(frame)))continue;
-        EPD_2in13_V4_Init(full?EPD_2IN13_V4_FULL:EPD_2IN13_V4_PART);
-        if(!EPD_2in13_V4_Failed()){
-            if(full)EPD_2in13_V4_Display_Base(frame);
-            else EPD_2in13_V4_Display_Diff(previous,frame);
-        }
-        if(!EPD_2in13_V4_Failed())EPD_2in13_V4_Sleep();
+        /* Reuse the original Pocket Terminal panel sequence, but keep SPI
+         * and busy waits off the LVGL thread. */
+        EPD_2in13_V4_Refresh(frame,full);
         if(EPD_2in13_V4_Failed()){atomic_store(&failed,true);break;}
         memcpy(previous,frame,sizeof(frame));
         pthread_mutex_lock(&lock);

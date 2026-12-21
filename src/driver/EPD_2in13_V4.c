@@ -208,10 +208,10 @@ void EPD_2in13_V4_Init(UBYTE Mode)
 	}
 	else if(Mode == EPD_2IN13_V4_PART)
 	{
-		// Wake from deep sleep once, before loading the image planes.
-		EPD_2in13_V4_Reset();
-		EPD_2in13_V4_ReadBusy();
-		if(busy_failed)return;
+		// Original Pocket Terminal partial initialization: short reset pulse.
+		DEV_Digital_Write(EPD_RST_PIN, 0);
+		DEV_Delay_ms(1);
+		DEV_Digital_Write(EPD_RST_PIN, 1);
 
 		EPD_2in13_V4_SendCommand(0x3C); //BorderWavefrom
 		EPD_2in13_V4_SendData(0x80);	
@@ -354,16 +354,6 @@ void EPD_2in13_V4_Display_Base(UBYTE *Image)
     EPD_2in13_V4_TurnOnDisplay();
 }
 
-/* Called after PART initialization. Deep sleep does not guarantee RAM contents:
- * restore the last visible image in the reference plane before the new image. */
-void EPD_2in13_V4_Display_Diff(UBYTE *previous, UBYTE *next)
-{
-    if(busy_failed)return;
-    EPD_2in13_V4_WriteFrame(0x26,previous);
-    EPD_2in13_V4_WriteFrame(0x24,next);
-    EPD_2in13_V4_TurnOnDisplay_Partial_Wait();
-}
-
 /******************************************************************************
 function :	Sends the image buffer in RAM to e-Paper and partial refresh
 parameter:
@@ -403,11 +393,13 @@ void EPD_2in13_V4_Display_Partial(UBYTE *Image)
 
 void EPD_2in13_V4_Display_Partial_Wait(UBYTE *Image)
 {
+    if(busy_failed)return;
 	UWORD Width, Height;
     Width = (EPD_2in13_V4_WIDTH % 8 == 0)? (EPD_2in13_V4_WIDTH / 8 ): (EPD_2in13_V4_WIDTH / 8 + 1);
     Height = EPD_2in13_V4_HEIGHT;
 
-	EPD_2in13_V4_ReadBusy(); 
+	EPD_2in13_V4_ReadBusy();
+    if(busy_failed)return;
 
 	//Reset
 	DEV_Digital_Write(EPD_RST_PIN, 0);
@@ -444,3 +436,19 @@ void EPD_2in13_V4_Sleep(void)
 	DEV_Delay_ms(100);
 }
 
+
+/* The panel sequence used by the original Pocket Terminal HAL.
+ * Caller serializes updates and counts successful changed frames. */
+void EPD_2in13_V4_Refresh(UBYTE *image, UBYTE full)
+{
+    if(busy_failed)return;
+    if(full){
+        EPD_2in13_V4_Init(EPD_2IN13_V4_FULL);
+        if(busy_failed)return;
+        EPD_2in13_V4_Display_Base(image);
+        if(busy_failed)return;
+    }
+    EPD_2in13_V4_Init(EPD_2IN13_V4_PART);
+    EPD_2in13_V4_Display_Partial_Wait(image);
+    if(!busy_failed)EPD_2in13_V4_Sleep();
+}

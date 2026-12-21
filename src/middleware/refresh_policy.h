@@ -7,7 +7,14 @@
 #define EPD_SETTLE_MS 100u
 #define EPD_MAX_BATCH_MS 300u
 #define EPD_MIN_GAP_MS 200u
-#define EPD_PARTIAL_LIMIT 10u
+/* Pocket Terminal counted changed frames, with full refresh on the 100th.
+ * Override at build time if your panel develops visible ghosting sooner. */
+#ifndef EPD_FULL_REFRESH_INTERVAL
+#define EPD_FULL_REFRESH_INTERVAL 100u
+#endif
+#if EPD_FULL_REFRESH_INTERVAL < 1
+#error EPD_FULL_REFRESH_INTERVAL must be positive
+#endif
 
 typedef struct {
     uint64_t first_change, last_change, ready_after;

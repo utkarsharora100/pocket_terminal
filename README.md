@@ -243,10 +243,16 @@ speed is limited by the panel; the application avoids continuous animation.
 Only a changed completed frame queues a refresh. Updates settle for 100 ms
 (up to 300 ms during continuous input), and the worker waits at least 200 ms
 after a physical update before starting another. The text cursor does not blink.
-The first screen uses a full refresh; after ten actual partial updates, the next
-changed frame receives a full refresh to clear ghosting. After each update the
-panel sleeps; partial updates restore the previous image plane before sending
-the new image. These initial timing values must be checked on the physical HAT.
+The panel sequence follows the original Pocket Terminal: the first changed frame
+and every 100th changed frame thereafter use a full base-image refresh followed
+by a partial refresh; other changed frames use the partial waveform and write
+only the current image to RAM 0x24. Each update waits for BUSY to clear, then
+puts the panel to sleep. Identical frames are skipped, and the asynchronous
+worker still coalesces LVGL dirty regions. The 100-frame interval reproduces
+the original project's setting; it is not a manufacturer-endorsed limit.
+If ghosting increases, use a shorter interval (build with
+`-DEPD_FULL_REFRESH_INTERVAL=10`). Physical timing and ghosting must be checked
+on the actual HAT.
 
 State is stored in `~/.local/share/moss-mayhem`; override with `MOSS_STATE`.
 Audio files default to `~/Music`; override with `MOSS_MUSIC`. Stored notes and

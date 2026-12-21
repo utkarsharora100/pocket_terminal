@@ -17,12 +17,13 @@ int main(void){
     epd_refresh_changed(&p,2010);
     assert(epd_refresh_deadline(&p)==2200); /* after physical completion */
     p.pending=false;
-    for(unsigned i=0;i<EPD_PARTIAL_LIMIT;i++){
+    for(unsigned i=0;i<EPD_FULL_REFRESH_INTERVAL-1u;i++){
         assert(!epd_refresh_full(&p));
         epd_refresh_completed(&p,false,2500+i*1000);
     }
+    assert(p.partials==EPD_FULL_REFRESH_INTERVAL-1u);
     assert(epd_refresh_full(&p));
-    epd_refresh_completed(&p,true,15000);
+    epd_refresh_completed(&p,true,150000);
     assert(p.partials==0&&!epd_refresh_full(&p));
-    puts("PASS: e-paper debounce, maximum batching latency, cooldown and full refresh policy.");
+    puts("PASS: e-paper debounce, batching, cooldown and original 100-frame full-refresh cadence.");
 }
