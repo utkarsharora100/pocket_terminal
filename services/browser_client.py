@@ -2,6 +2,7 @@ import json, base64, os, urllib.error
 from common import STATE,config,request
 from local_runtime import browser_token,ensure_browser,bridge_url,browser_failure
 from browser_address import normalize_url,remember
+from browser_geometry import PAGE_WIDTH,PAGE_HEIGHT,READER_WIDTH,READER_HEIGHT
 def browse(mode,action,value=""):
     if mode not in ("smart","full"):raise ValueError("Invalid browser mode.")
     if action=="navigate":value=normalize_url(value)
@@ -23,9 +24,10 @@ def browse(mode,action,value=""):
     name="page.rgb" if mode=="full" else "reader.rgb";path=STATE/name;path.unlink(missing_ok=True)
     if data.get("image"):
         image=base64.b64decode(data["image"],validate=True)
-        expected=244*70*2 if mode=="full" else 104*64*2
+        expected=PAGE_WIDTH*PAGE_HEIGHT*2 if mode=="full" else READER_WIDTH*READER_HEIGHT*2
         if len(image)!=expected:raise ValueError("Invalid image size.")
         path.write_bytes(image)
+    elif mode=="full" and action!="close":raise RuntimeError("Browser returned no rendered page.")
     links=data.get("links",[])
     if mode=="smart":
         (STATE/"browser-links.txt").write_text("\n".join(x["url"] for x in links if x.get("url"))[:16000],encoding="utf-8")

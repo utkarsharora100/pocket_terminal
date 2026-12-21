@@ -4,28 +4,45 @@ import argparse, base64, errno, hmac, io, json, os, sys, time, signal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from PIL import Image
 from browser_engine import create
+from browser_geometry import PAGE_WIDTH, PAGE_HEIGHT, READER_WIDTH, READER_HEIGHT
+def encode_rgb565(pixels):
+    data=pixels.get_flattened_data() if hasattr(pixels,"get_flattened_data") else pixels.getdata()
+    return base64.b64encode(bytes(v for p in data for v in ((255,255) if p else (0,0)))).decode()
+
 def picture(raw,width,height):
     if not raw:return None
     with Image.open(io.BytesIO(raw)) as im:
         im=im.convert("L")
-        if (width,height)==(104,64):
-            im.thumbnail((width,height));canvas=Image.new("L",(width,height),255)
-            canvas.paste(im,((width-im.width)//2,(height-im.height)//2));im=canvas
-        else:im=im.resize((width,height),getattr(Image,"Resampling",Image).LANCZOS)
-        pixels=im.convert("1")
-        data=pixels.get_flattened_data() if hasattr(pixels,"get_flattened_data") else pixels.getdata()
-        return base64.b64encode(bytes(v for p in data for v in ((255,255) if p else (0,0)))).decode()
+        im.thumbnail((width,height));canvas=Image.new("L",(width,height),255)
+        canvas.paste(im,((width-im.width)//2,(height-im.height)//2))
+        return encode_rgb565(canvas.convert("1"))
+
+def page_picture(raw):
+    """Keep real page pixels at 1:1 scale. Crop or pad only if a renderer
+    cannot honor the requested viewport; keep the tap coordinate transform."""
+    if not raw:raise RuntimeError("Browser returned no screenshot.")
+    with Image.open(io.BytesIO(raw)) as source:
+        source=source.convert("L")
+        width,height=source.size
+        visible_w,visible_h=min(width,PAGE_WIDTH),min(height,PAGE_HEIGHT)
+        page=Image.new("L",(PAGE_WIDTH,PAGE_HEIGHT),255)
+        page.paste(source.crop((0,0,visible_w,visible_h)),(0,0))
+        # Hard monochrome threshold avoids dithering noise on text and UI.
+        frame=encode_rgb565(page.point(lambda p: 255 if p>=160 else 0,mode="1"))
+        return frame,(width,height,visible_w,visible_h)
+
 class Session:
-    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False
+    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False;self.page_geometry=None
     def close(self):
         if self.engine:self.engine.close();self.engine=None
+        self.page_geometry=None
     def execute(self,request):
         self.last_used=time.monotonic()
         if not isinstance(request,dict):raise ValueError("Expected a JSON object.")
-        action=request.get("action");mode=request.get("mode","smart")
+        action=request.get("action");mode=request.get("mode","full")
         if mode not in ("smart","full"):raise ValueError("Unknown browser mode.")
         if action=="close":self.close();return {"text":"Browser session closed."}
-        if action not in ("navigate","reload","back","forward","scroll","click","type","enter","view"):raise ValueError("Unknown browser action.")
+        if action not in ("navigate","reload","back","forward","scroll","scroll_x","click","type","enter","view"):raise ValueError("Unknown browser action.")
         if self.engine is None:
             print(f"Starting renderer: {self.args.engine}",flush=True)
             self.engine=create(self.args.engine,self.args.executable,self.args.profile,self.args.driver_url)
@@ -35,20 +52,28 @@ class Session:
         elif action=="reload":e.reload()
         elif action=="back":e.back()
         elif action=="forward":e.forward()
-        elif action=="scroll":
+        elif action in ("scroll","scroll_x"):
             amount=int(request.get("value",0))
             if abs(amount)>1000:raise ValueError("Scroll out of range.")
-            e.scroll(amount)
+            (e.scroll if action=="scroll" else e.scroll_x)(amount)
         elif action=="click":
             x,y=map(float,str(request["value"]).split(","))
             if not 0<=x<1 or not 0<=y<1:raise ValueError("Tap out of range.")
+            if mode=="full" and self.page_geometry:
+                w,h,vw,vh=self.page_geometry
+                px,py=x*PAGE_WIDTH,y*PAGE_HEIGHT
+                if px>=vw or py>=vh:raise ValueError("Tap is outside the rendered page.")
+                x,y=px/w,py/h
             e.click(x,y)
         elif action=="type":e.type(str(request.get("value",""))[:2000])
         elif action=="enter":e.enter()
         elif action!="view":raise ValueError("Unknown browser action.")
-        if mode=="full":return {"text":"Page mode","image":picture(e.screenshot(),244,70),"mode":"full"}
+        if mode=="full":
+            frame,self.page_geometry=page_picture(e.screenshot())
+            return {"text":"","image":frame,"mode":"full"}
+
         article=e.reader()
-        return {"text":article.get("text",""),"title":article.get("title",""),"url":article.get("url",""),"links":article.get("links",[]),"image":picture(e.image(),104,64),"mode":"smart"}
+        return {"text":article.get("text",""),"title":article.get("title",""),"url":article.get("url",""),"links":article.get("links",[]),"image":picture(e.image(),READER_WIDTH,READER_HEIGHT),"mode":"smart"}
 def handler(session,token):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,fmt,*args):pass

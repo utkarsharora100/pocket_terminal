@@ -2,7 +2,7 @@
 import os, pathlib, shutil, subprocess, time, base64, socket, urllib.request, importlib.util, tempfile
 from browser_address import normalize_url
 READABILITY=(pathlib.Path(__file__).parent/"vendor"/"Readability.js").read_text(encoding="utf-8")
-WIDTH,HEIGHT=320,120
+from browser_geometry import PAGE_WIDTH as WIDTH, PAGE_HEIGHT as HEIGHT
 READER_SCRIPT="""() => {
     const copy=document.cloneNode(true);
     const article=new window.MossReadability(copy).parse();
@@ -40,6 +40,7 @@ class Chromium:
     def forward(self):self.page.go_forward(wait_until="domcontentloaded",timeout=25000);self.settle()
     def click(self,x,y):self.page.mouse.click(x*WIDTH,y*HEIGHT);self.settle()
     def scroll(self,amount):self.page.mouse.wheel(0,amount);self.page.wait_for_timeout(350)
+    def scroll_x(self,amount):self.page.mouse.wheel(amount,0);self.page.wait_for_timeout(350)
     def type(self,text):self.page.keyboard.insert_text(text)
     def enter(self):self.page.keyboard.press("Enter");self.settle()
     def reader(self):
@@ -133,6 +134,7 @@ class WPE:
         w,h=self.driver.execute_script("return [innerWidth,innerHeight]")
         a=ActionBuilder(self.driver);a.pointer_action.move_to_location(min(w-1,int(x*w)),min(h-1,int(y*h)));a.pointer_action.click();a.perform();self.settle()
     def scroll(self,amount):self.driver.execute_script("window.scrollBy(0,arguments[0])",amount);self.settle()
+    def scroll_x(self,amount):self.driver.execute_script("window.scrollBy(arguments[0],0)",amount);self.settle()
     def type(self,text):self.driver.switch_to.active_element.send_keys(text)
     def enter(self):
         from selenium.webdriver.common.keys import Keys

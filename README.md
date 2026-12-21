@@ -48,9 +48,10 @@ path of `services/main.py`. Ctrl-C/SIGTERM closes the worker, shell and player.
   transcription, review/edit recognized content before saving, typed notes and
   saved note list. Tesseract is not a specialized handwriting model; accuracy
   for cursive and unconstrained handwriting is not established.
-- **Browser:** Text mode preserves the text/image reader. Reader mode executes
-  JavaScript in a local browser and applies Mozilla Readability. Page mode
-  displays a real browser screenshot and forwards taps, scrolling, typing,
+- **Browser:** Page mode is the default, displaying actual local browser pixels
+  at the native 250×78 viewport below the toolbar. Optional Text mode preserves
+  the text/image reader; Reader mode executes JavaScript and applies Mozilla
+  Readability. Page mode forwards taps, scrolling, typing,
   Enter, back, forward and reload. No PC required. The browser engine runs
   on demand and closes after three minutes of inactivity.
 - **Terminal:** persistent real PTY shell with command input and Ctrl-C.
@@ -154,7 +155,13 @@ If another process occupies port 9877, inspect it with `ss -ltnp 'sport = :9877'
 and stop only the old Moss process. If startup fails, the last log line is
 shown on screen. Inspect the complete log with
 `tail -n 40 ~/.local/share/moss-mayhem/browser.log` (or under MOSS_STATE). The local browser starts it automatically
-on the first request. Use **Browser → Mode** to select Text, Reader or Page.
+on the first request. Page mode is selected by default. The real site is drawn
+directly on the body without a text summary, link list, image border or stretched
+screenshot. The renderer uses a 250×78 CSS-pixel viewport, then converts the
+screenshot to black and white without dithering text. If the renderer returns
+a different size, the image is cropped/padded at native scale instead of
+distorted; taps are mapped back to the actual screenshot geometry.
+Use **Browser → Mode** to explicitly select Text, Reader or Page.
 Enter domains such as `google.com` without typing a scheme. The browser adds
 HTTPS, including known canonical www aliases, and preserves explicit HTTP URLs
 and subdomains. While typing, tap the suggested address above the keyboard to
@@ -162,7 +169,7 @@ complete it. Suggestions use common domains and the 32 most recently visited
 origins stored locally in `browser-history.txt`; paths and query strings are
 not stored and typing is never sent to a remote suggestion service.
 Tap the rendered web page, use Type for focused inputs, and use the App actions
-menu for Enter, reload and forward. Reader mode has a selectable link list.
+menu for Enter, reload, forward and horizontal scrolling. Reader mode has a selectable link list.
 Switching engines closes the old session; browser credentials are not shared
 with your PC. The local bridge uses a private generated token and loopback
 network binding, not a public browser automation port.

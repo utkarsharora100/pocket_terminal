@@ -3,6 +3,9 @@ import argparse, pathlib, threading, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"services"))
 from browser_engine import create
+from browser_geometry import PAGE_WIDTH,PAGE_HEIGHT
+from browser_bridge import page_picture
+import base64
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         html=b"""<!doctype html><title>Actual JS test</title><article id="a"><h1>Real browser engine</h1><p>Readability article content initialized using JavaScript.</p></article><script>
@@ -17,7 +20,10 @@ try:
     engine=create(args.engine,args.executable)
     engine.navigate("http://127.0.0.1:"+str(server.server_port))
     article=engine.reader();assert "JAVASCRIPT_EXECUTED_MOSS" in article["text"],article
-    assert engine.screenshot().startswith(b"\x89PNG")
+    raw=engine.screenshot();assert raw.startswith(b"\x89PNG")
+    frame,geometry=page_picture(raw)
+    assert len(base64.b64decode(frame))==PAGE_WIDTH*PAGE_HEIGHT*2
+    print("Renderer screenshot geometry:",geometry)
     print("PASS: actual JavaScript execution, Readability, real browser screenshot.")
 finally:
     if engine:engine.close()

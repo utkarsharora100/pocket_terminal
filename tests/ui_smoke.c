@@ -3,11 +3,13 @@
 #include "assets.h"
 #include "apps.h"
 #include "browser_history.h"
+#include "browser_view.h"
 #include "network_settings.h"
 #include "ink_pad.h"
 #include "lvgl/src/widgets/buttonmatrix/lv_buttonmatrix_private.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 static unsigned flushes;
@@ -159,6 +161,29 @@ static void music_test(lv_display_t *d){
     puts("PASS: native Spotify saved list, search navigation and non-overlapping controls.");
 }
 
+static void browser_frame_test(lv_display_t *d){
+    /* Known pixel fixture exercises the real service result and LVGL display
+     * code. A separate browser_live.py test requires a real browser engine. */
+    ui_open(APP_BROWSER);
+    assert(setenv("MOSS_SERVICE","tests/browser_frame_fixture.py",1)==0);
+    lv_obj_send_event(find_button(ui_body(),"URL"),LV_EVENT_CLICKED,NULL);
+    lv_obj_t *modal=lv_obj_get_child(lv_screen_active(),-1);
+    lv_obj_t *editor=lv_obj_get_child(modal,3),*kb=lv_obj_get_child(modal,4);
+    lv_textarea_set_text(editor,"https://example.org");
+    lv_obj_send_event(kb,LV_EVENT_READY,NULL);
+    for(int i=0;i<300&&service_busy();i++){usleep(10000);ui_poll();}
+    assert(!service_busy());unsetenv("MOSS_SERVICE");
+    lv_refr_now(d);
+    lv_obj_t *image=lv_obj_get_child(ui_body(),-1);
+    assert(lv_obj_check_type(image,&lv_image_class));
+    lv_area_t page;lv_obj_get_coords(image,&page);
+    assert(page.x1==0&&page.x2==249&&page.y1==44&&page.y2==121);
+    assert(lv_obj_get_child_count(ui_body())==7); /* toolbar + image only */
+    assert(!(frame[60*32+20/8]&(1<<(7-20%8))));
+    assert(frame[90*32+20/8]&(1<<(7-20%8)));
+    snapshot("tests/browser_frame.pgm");
+    puts("PASS: native 250x78 page pixels, no reader labels, no clipping.");
+}
 static void math_test(lv_display_t *d){
     ui_open(APP_MATH);lv_refr_now(d);
     assert(find_button(ui_body(),"New")&&find_button(ui_body(),"Undo")&&find_button(ui_body(),"Read"));
@@ -210,8 +235,15 @@ int main(void){
     address_test(d);
     ui_open(APP_BROWSER);lv_refr_now(d);snapshot("tests/browser.pgm");
     lv_obj_t *description=lv_obj_get_child(lv_obj_get_child(ui_body(),-1),0);
-    assert(strcmp(lv_label_get_text(description),"Enter a web address to read pages, view images and follow links.")==0);
+    assert(strcmp(lv_label_get_text(description),"Enter a web address to open the rendered page.")==0);
+    assert(find_button(ui_body(),"Up")&&find_button(ui_body(),"Down")&&find_button(ui_body(),"Mode"));
+    lv_area_t toolbar;lv_obj_get_coords(find_button(ui_body(),"Mode"),&toolbar);
+    assert(toolbar.y2<21+BROWSER_PAGE_Y);
+    assert(21+BROWSER_PAGE_Y+BROWSER_PAGE_H==122);
     browser_menu();lv_refr_now(d);snapshot("tests/browser_menu.pgm");
+    assert(find_button(ui_body(),"Left")&&find_button(ui_body(),"Right"));
+    puts("PASS: Page mode default, native viewport dimensions and horizontal navigation controls.");
+    browser_frame_test(d);
     music_test(d);
     math_test(d);
     puts("PASS: five setup pages and back navigation, browser and music provider menus.");

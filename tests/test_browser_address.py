@@ -1,3 +1,5 @@
+import base64
+import json
 import pathlib
 import sys
 import tempfile
@@ -37,8 +39,11 @@ class BrowserAddressTests(unittest.TestCase):
             self.assertEqual(len(path.read_text().splitlines()),32)
     def test_both_javascript_modes_normalize_before_request(self):
         import browser_client
+        from browser_geometry import PAGE_WIDTH,PAGE_HEIGHT
         for mode in ("smart","full"):
-            with tempfile.TemporaryDirectory() as temp,patch.object(browser_client,"STATE",pathlib.Path(temp)),patch.object(browser_client,"ensure_browser"),patch.object(browser_client,"browser_token",return_value="secret"),patch.object(browser_client,"remember"),patch.object(browser_client,"request",return_value=(b'{"text":"Loaded"}',"","")) as request:
+            reply={"text":"Loaded"}
+            if mode=="full":reply["image"]=base64.b64encode(b"\xff"*(PAGE_WIDTH*PAGE_HEIGHT*2)).decode()
+            with tempfile.TemporaryDirectory() as temp,patch.object(browser_client,"STATE",pathlib.Path(temp)),patch.object(browser_client,"ensure_browser"),patch.object(browser_client,"browser_token",return_value="secret"),patch.object(browser_client,"remember"),patch.object(browser_client,"request",return_value=(json.dumps(reply).encode(),"","")) as request:
                 browser_client.browse(mode,"navigate","google.com")
                 self.assertEqual(request.call_args.args[1]["value"],"https://www.google.com")
     def test_text_browser_normalizes(self):

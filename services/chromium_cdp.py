@@ -34,7 +34,7 @@ class ChromiumCDP:
                 executable, "--headless", "--disable-gpu", "--disable-dev-shm-usage",
                 "--disable-extensions", "--no-first-run", "--no-default-browser-check",
                 "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
-                "--user-data-dir="+str(directory), "about:blank"
+                "--user-data-dir="+str(directory), f"--window-size={WIDTH},{HEIGHT}", "about:blank"
             ])
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
@@ -130,6 +130,11 @@ class ChromiumCDP:
     def scroll(self, amount):
         self.call("Input.dispatchMouseEvent", type="mouseWheel", x=WIDTH/2,
                   y=HEIGHT/2, deltaX=0, deltaY=amount)
+        self.settle()
+
+    def scroll_x(self, amount):
+        self.call("Input.dispatchMouseEvent", type="mouseWheel", x=WIDTH/2,
+                  y=HEIGHT/2, deltaX=amount, deltaY=0)
         self.settle()
 
     def type(self, text): self.call("Input.insertText", text=text)
