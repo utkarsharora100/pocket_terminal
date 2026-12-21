@@ -6,6 +6,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 static unsigned flushes;
 static unsigned char frame[32*122];
 static void flush(lv_display_t *d,const lv_area_t *a,uint8_t *px){
@@ -69,6 +70,39 @@ static void keyboard_test(lv_display_t *d){
     puts("PASS: all four keyboard layouts and key bounds, text entry, submit, password and cancel.");
 }
 
+
+static lv_obj_t *find_button(lv_obj_t *root,const char *text){
+    if(lv_obj_check_type(root,&lv_button_class)){
+        lv_obj_t *label=lv_obj_get_child(root,0);
+        if(label&&lv_obj_check_type(label,&lv_label_class)&&!strcmp(lv_label_get_text(label),text))return root;
+    }
+    for(uint32_t i=0;i<lv_obj_get_child_count(root);i++){
+        lv_obj_t *button=find_button(lv_obj_get_child(root,i),text);
+        if(button)return button;
+    }
+    return NULL;
+}
+static void music_test(lv_display_t *d){
+    ui_open(APP_MUSIC);lv_refr_now(d);snapshot("tests/music.pgm");
+    music_menu();lv_refr_now(d);
+    lv_obj_t *spotify=find_button(ui_body(),"Spotify");assert(spotify);
+    lv_obj_send_event(spotify,LV_EVENT_CLICKED,NULL);
+    lv_refr_now(d);snapshot("tests/music_provider.pgm");
+    assert(find_button(ui_body(),"Search")&&find_button(ui_body(),"Saved"));
+    FILE *f=fopen(service_path("music-saved.json"),"w");assert(f);
+    fputs("[{\"provider\":\"soloist\",\"id\":\"spotify:track:abc123\",\"title\":\"Forest Song\",\"artist\":\"Artist\"},{\"provider\":\"soloist\",\"id\":\"spotify:track:def456\",\"title\":\"Rain Song\",\"artist\":\"Other Artist\"}]",f);
+    fclose(f);
+    lv_obj_send_event(find_button(ui_body(),"Saved"),LV_EVENT_CLICKED,NULL);
+    for(int i=0;i<200&&service_busy();i++){usleep(10000);ui_poll();}
+    assert(!service_busy());lv_refr_now(d);
+    lv_obj_t *play=find_button(ui_body(),"Play"),*remove=find_button(ui_body(),"Remove");
+    assert(play&&remove);
+    lv_area_t a,b;lv_obj_get_coords(play,&a);lv_obj_get_coords(remove,&b);
+    assert(a.x2<b.x1&&b.x2<250&&a.y1>=50&&b.y2<122);
+    snapshot("tests/music_saved.pgm");
+    puts("PASS: native Spotify saved list, search navigation and non-overlapping controls.");
+}
+
 int main(void){
     static uint8_t buf[32*122+8] __attribute__((aligned(4)));
     lv_init();lv_display_t *d=lv_display_create(250,122);lv_display_set_color_format(d,LV_COLOR_FORMAT_I1);
@@ -94,7 +128,7 @@ int main(void){
     lv_obj_t *description=lv_obj_get_child(lv_obj_get_child(ui_body(),-1),0);
     assert(strcmp(lv_label_get_text(description),"Enter a web address to read pages, view images and follow links.")==0);
     browser_menu();lv_refr_now(d);snapshot("tests/browser_menu.pgm");
-    ui_open(APP_MUSIC);music_menu();lv_refr_now(d);
+    music_test(d);
     puts("PASS: five setup pages and back navigation, browser and music provider menus.");
     lv_font_glyph_dsc_t glyph={0};assert(lv_font_get_glyph_dsc(&moss_hand,&glyph,'M',0));assert(glyph.box_w>0);
     ui_shutdown();lv_deinit();printf("PASS: %d mini-apps, %d navigation transitions, %u flush callbacks and real handwriting glyph.\n",count,count*2,flushes);

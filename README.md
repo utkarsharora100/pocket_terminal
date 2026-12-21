@@ -37,6 +37,7 @@ path of `services/main.py`. Ctrl-C/SIGTERM closes the worker, shell and player.
   play music via the Pi's audio hardware. YouTube uses a visible official
   IFrame player on the same Pi, with local LVGL controls; a graphical display
   of at least 200×200 is mandatory. No stream extraction or protected downloads.
+  Search by song or artist, select Play, and save local track references.
   Nature artwork, local library and permitted direct audio downloads remain.
 - **AI Chat:** conversation history, OpenAI-compatible LM Studio model API,
   asynchronous network requests, configurable endpoint and model. Start LM
@@ -122,6 +123,12 @@ In the Spotify Developer dashboard generate your personal Soloist API key
 paste it, then Start. The key is passed over private stdin to the official
 setup command, not through the command-line argument list. Pair Moss Mayhem
 from Spotify on your phone once. In Music → Menu → App actions select Spotify.
+For catalog search, authorize a Spotify Web API application once using the
+existing PKCE helper on the Pi: `python3 services/spotify_auth.py CLIENT_ID REDIRECT_URI`.
+Open its authorization URL on a phone or the Pi browser. The Web API access
+token is separate from the Soloist API key; the helper stores and refreshes it
+locally. Use Search for song/artist matches and Play on a result. Save stores
+a local reference in Saved, not an offline audio file.
 The audio is decoded and output on the Pi. Soloist's documented control socket
 is bound to 127.0.0.1:9090; adjust with MOSS_SOLOIST_PORT if needed. Command
 controls and status require a reachable, paired Soloist installation.
@@ -133,14 +140,17 @@ Official builds expire after 90 days and must be downloaded again. Check
 The official YouTube IFrame player needs at least 200×200 visible pixels.
 A 250×122 e-paper panel cannot accommodate it. Connect a suitable local
 HDMI/display and launch Moss in a local graphical session (Wayland/X11).
-Install Chromium and choose **Settings → YouTube → Open player**. This opens
+Install Chromium and choose **Settings → YouTube → Open**. This opens
 an actual official YouTube player on the Pi, with its normal controls and
-ads. Select YouTube in Music → App actions, enter a video ID or watch URL,
-and control the visible player. The local page reports state and rejects
+ads. Enable YouTube Data API v3 in Google Cloud, create a restricted API key,
+and enter it under Settings → YouTube → API Key. Select YouTube in Music →
+App actions and use Search to browse embeddable music videos and Play to
+control the visible player. Save stores the video reference in Saved. The local page reports state and rejects
 control while hidden or unavailable. It does not provide the full YouTube
 Music Premium library or offline catalog. No PC, unofficial extraction,
-background hidden player or audio separation is used. Without the extra
-display, this supported YouTube provider remains unavailable.
+background hidden player or audio separation is used. Without the extra display, search and saving references work, but playback
+is unavailable. Neither provider exposes a supported audio download API.
+For an authorized direct audio-file URL, select Local → App actions → Download.
 
 ### Native local browser test
 

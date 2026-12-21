@@ -19,7 +19,7 @@ def authorize(client_id,redirect_uri):
     verifier=secrets.token_urlsafe(64);state=secrets.token_urlsafe(24)
     challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     params={"response_type":"code","client_id":client_id,"scope":SCOPES,"redirect_uri":redirect_uri,"state":state,"code_challenge_method":"S256","code_challenge":challenge}
-    print("Open this URL on your PC, approve access, then copy the complete redirect URL:")
+    print("Open this URL in a browser on your Pi or phone, approve access, then copy the complete redirect URL:")
     print("https://accounts.spotify.com/authorize?"+urllib.parse.urlencode(params))
     redirected=urllib.parse.urlsplit(input("Redirect URL: ").strip())
     expected=urllib.parse.urlsplit(redirect_uri)
