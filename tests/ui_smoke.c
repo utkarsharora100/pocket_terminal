@@ -1,6 +1,7 @@
 #include "lvgl/lvgl.h"
 #include "ui.h"
 #include "assets.h"
+#include "apps.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -30,6 +31,18 @@ int main(void){
         if(i==APP_NOTES)snapshot("tests/notes.pgm");
         ui_open(APP_HOME);assert(ui_current()==APP_HOME);lv_refr_now(d);
     }
+    ui_open(APP_SETTINGS);settings_menu();
+    for(int i=0;i<5;i++){
+        lv_obj_t *button=lv_obj_get_child(ui_body(),i);assert(button);
+        lv_obj_send_event(button,LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+        assert(ui_current()==APP_SETTINGS);
+        lv_obj_t *back=lv_obj_get_child(ui_body(),0);assert(back);
+        lv_obj_send_event(back,LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+    }
+    snapshot("tests/setup.pgm");
+    ui_open(APP_BROWSER);browser_menu();lv_refr_now(d);
+    ui_open(APP_MUSIC);music_menu();lv_refr_now(d);
+    puts("PASS: five setup pages and back navigation, browser and music provider menus.");
     lv_font_glyph_dsc_t glyph={0};assert(lv_font_get_glyph_dsc(&moss_hand,&glyph,'M',0));assert(glyph.box_w>0);
     ui_shutdown();lv_deinit();printf("PASS: %d mini-apps, %d navigation transitions, %u flush callbacks and real handwriting glyph.\n",count,count*2,flushes);
     return 0;

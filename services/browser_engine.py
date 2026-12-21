@@ -1,0 +1,120 @@
+"""Actual browser engines with a common navigation/DOM/screenshot interface."""
+import os, pathlib, shutil, subprocess, time, base64, socket, urllib.request
+from urllib.parse import urlsplit
+READABILITY=(pathlib.Path(__file__).parent/"vendor"/"Readability.js").read_text(encoding="utf-8")
+WIDTH,HEIGHT=320,120
+READER_SCRIPT="""() => {
+    const copy=document.cloneNode(true);
+    const article=new window.MossReadability(copy).parse();
+    const links=Array.from(document.querySelectorAll('a[href]'))
+      .filter(a=>a.href.startsWith('http://')||a.href.startsWith('https://'))
+      .slice(0,40).map(a=>({label:(a.innerText||a.title||a.href).trim().slice(0,100),url:a.href}));
+    return {title:article?.title||document.title,text:(article?.textContent||document.body?.innerText||'').slice(0,14000),links, url:location.href};
+}"""
+def valid_url(url):
+    if "://" not in url:url="https://"+url
+    parts=urlsplit(url)
+    if parts.scheme not in ("http","https") or not parts.hostname or parts.username or parts.password:raise ValueError("Only HTTP(S) navigation without embedded credentials is allowed.")
+    return url
+class Chromium:
+    def __init__(self, executable=None, profile=None):
+        from playwright.sync_api import sync_playwright
+        self.p=sync_playwright().start()
+        kw={"headless":True,"chromium_sandbox":True,"args":["--disable-dev-shm-usage","--disable-extensions"],"timeout":20000}
+        if executable:kw["executable_path"]=executable
+        try:
+            if profile:
+                self.context=self.p.chromium.launch_persistent_context(profile,viewport={"width":WIDTH,"height":HEIGHT},accept_downloads=False,**kw);self.browser=None
+            else:
+                self.browser=self.p.chromium.launch(**kw)
+                self.context=self.browser.new_context(viewport={"width":WIDTH,"height":HEIGHT},accept_downloads=False)
+            self.page=self.context.pages[0] if self.context.pages else self.context.new_page()
+            self.page.set_default_timeout(8000)
+        except BaseException:
+            self.p.stop();raise
+    def navigate(self,url): self.page.goto(valid_url(url),wait_until="domcontentloaded",timeout=25000);self.settle()
+    def settle(self):
+        # JS applications may populate after DOMContentLoaded; bound waits on the Pi.
+        try:self.page.wait_for_load_state("networkidle",timeout=2200)
+        except Exception:pass
+        self.page.wait_for_timeout(250)
+    def reload(self):self.page.reload(wait_until="domcontentloaded",timeout=25000);self.settle()
+    def back(self):self.page.go_back(wait_until="domcontentloaded",timeout=25000);self.settle()
+    def forward(self):self.page.go_forward(wait_until="domcontentloaded",timeout=25000);self.settle()
+    def click(self,x,y):self.page.mouse.click(x*WIDTH,y*HEIGHT);self.settle()
+    def scroll(self,amount):self.page.mouse.wheel(0,amount);self.page.wait_for_timeout(350)
+    def type(self,text):self.page.keyboard.insert_text(text)
+    def enter(self):self.page.keyboard.press("Enter");self.settle()
+    def reader(self):
+        self.page.evaluate("() => {"+READABILITY+"\nwindow.MossReadability=Readability;}")
+        return self.page.evaluate(READER_SCRIPT)
+    def screenshot(self):return self.page.screenshot(type="png",animations="disabled",timeout=8000)
+    def image(self):
+        for im in self.page.locator("img").all()[:20]:
+            try:
+                if im.is_visible() and im.evaluate("(i)=>i.complete&&i.naturalWidth>30"):
+                    return im.screenshot(type="png",timeout=1500)
+            except Exception:pass
+        return None
+    def close(self):
+        try:self.context.close()
+        finally:
+            if self.browser:self.browser.close()
+            self.p.stop()
+class WPE:
+    """Cog headless + WPEWebDriver via Selenium's documented WPE options."""
+    def __init__(self, driver_url=None, cog="/usr/bin/cog"):
+        from selenium import webdriver
+        self.process=None
+        if not driver_url:
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
+            driver_url=f"http://127.0.0.1:{port}"
+            self.process=subprocess.Popen(["WPEWebDriver",f"--port={port}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            for _ in range(30):
+                try:
+                    urllib.request.urlopen(driver_url+"/status",timeout=.5).close();break
+                except OSError:
+                    if self.process.poll() is not None:raise RuntimeError("WPEWebDriver exited.")
+                    time.sleep(.2)
+            else:self.process.terminate();self.process.wait();raise RuntimeError("WPEWebDriver did not start.")
+        options=webdriver.WPEWebKitOptions();options.capabilities.clear()
+        options.binary_location=cog;options.add_argument("--automation");options.add_argument("--platform=headless")
+        try:self.driver=webdriver.Remote(command_executor=driver_url,options=options)
+        except BaseException:
+            if self.process:self.process.terminate();self.process.wait()
+            raise
+        self.driver.set_page_load_timeout(25);self.driver.set_script_timeout(8)
+        try:self.driver.set_window_size(WIDTH,HEIGHT)
+        except Exception:pass
+    def settle(self):time.sleep(.6)
+    def navigate(self,url):self.driver.get(valid_url(url));self.settle()
+    def reload(self):self.driver.refresh();self.settle()
+    def back(self):self.driver.back();self.settle()
+    def forward(self):self.driver.forward();self.settle()
+    def click(self,x,y):
+        from selenium.webdriver.common.actions.action_builder import ActionBuilder
+        w,h=self.driver.execute_script("return [innerWidth,innerHeight]")
+        a=ActionBuilder(self.driver);a.pointer_action.move_to_location(min(w-1,int(x*w)),min(h-1,int(y*h)));a.pointer_action.click();a.perform();self.settle()
+    def scroll(self,amount):self.driver.execute_script("window.scrollBy(0,arguments[0])",amount);self.settle()
+    def type(self,text):self.driver.switch_to.active_element.send_keys(text)
+    def enter(self):
+        from selenium.webdriver.common.keys import Keys
+        self.driver.switch_to.active_element.send_keys(Keys.ENTER);self.settle()
+    def reader(self):self.driver.execute_script(READABILITY+"\nwindow.MossReadability=Readability;return true;");return self.driver.execute_script("return ("+READER_SCRIPT+")()")
+    def screenshot(self):return self.driver.get_screenshot_as_png()
+    def image(self):
+        from selenium.webdriver.common.by import By
+        for im in self.driver.find_elements(By.TAG_NAME,"img")[:20]:
+            try:
+                if im.is_displayed() and im.size["width"]>30: return im.screenshot_as_png
+            except Exception:pass
+        return None
+    def close(self):
+        try:self.driver.quit()
+        finally:
+            if self.process:self.process.terminate();self.process.wait(timeout=5)
+def create(name,executable=None,profile=None,driver_url=None):
+    if name=="wpe":return WPE(driver_url,executable or "/usr/bin/cog")
+    if name=="chromium":return Chromium(executable,profile)
+    raise ValueError("Unknown browser engine.")

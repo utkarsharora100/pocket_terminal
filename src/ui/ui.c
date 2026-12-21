@@ -92,13 +92,15 @@ void ui_prompt(const char *title,const char *initial,bool password,text_done don
     lv_obj_add_event_cb(kb,prompt_submit,LV_EVENT_READY,NULL);lv_obj_add_event_cb(kb,prompt_cancel,LV_EVENT_CANCEL,NULL);
     on_text=done;
 }
-void ui_output_image(const char *text,const lv_image_dsc_t *image){
+lv_obj_t *ui_output_image(const char *text,const lv_image_dsc_t *image){
     if(output)lv_obj_delete(output);
     output=panel(body,2,29,246,72);lv_obj_set_style_border_width(output,1,0);lv_obj_add_flag(output,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(output,LV_DIR_VER);
-    int y=2;if(image){lv_obj_t *im=lv_image_create(output);lv_image_set_src(im,image);lv_obj_set_pos(im,2,2);y+=image->header.h+2;}
+    lv_obj_t *im=NULL;int y=2;if(image){im=lv_image_create(output);lv_image_set_src(im,image);lv_obj_set_pos(im,image->header.w>200?0:2,image->header.w>200?0:2);y+=image->header.h+2;}
     lv_obj_t *label=ui_label(output,text,3,y,237,0);lv_obj_set_style_text_font(label,&lv_font_montserrat_12,0);
     if(current==APP_TERMINAL){lv_obj_update_layout(output);lv_obj_scroll_to_y(output,lv_obj_get_scroll_bottom(output),LV_ANIM_OFF);}
+    if(image&&image->header.w>200)lv_obj_remove_flag(output,LV_OBJ_FLAG_SCROLLABLE);
+    return im;
 }
 void ui_output(const char *text){ui_output_image(text,NULL);}
 static void result(bool ok,const char *text){ui_status(ok?"OK":"!");ui_output(text);}

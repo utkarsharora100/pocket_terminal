@@ -11,7 +11,7 @@ can differ by Raspberry Pi OS release):
 
 ```sh
 sudo apt update
-sudo apt install -y git build-essential liblgpio-dev python3 python3-pil ffmpeg tesseract-ocr bluez network-manager
+sudo apt install -y git build-essential liblgpio-dev python3 python3-pil python3-venv mpv tesseract-ocr bluez network-manager
 git clone --branch moss-mayhem-v1 --recurse-submodules https://github.com/utkarsharora100/pocket_terminal.git moss-mayhem
 cd moss-mayhem
 make -j2
@@ -32,13 +32,12 @@ path of `services/main.py`. Ctrl-C/SIGTERM closes the worker, shell and player.
   commands; USB, I2C and SPI inventory from Linux sysfs and device nodes.
   Generic bus scanning does not probe addresses or write arbitrary registers.
   Bluetooth connection requires pairing via BlueZ where required by the device.
-- **Music:** local library, file/authorized direct stream playback via ffplay,
-  pause, stop, selectable files, three illustrated nature themes and saving
-  permitted direct audio files. The app menu includes Spotify Connect controls.
-  The Spotify Web API controls an existing authorized playback device; it does
-  not itself decode Spotify audio on the Pi. YouTube Music's official browser
-  player is not embedded in this native shell. No unofficial stream extraction
-  or protected offline downloads.
+- **Music:** local files and authorized audio streams use mpv with local IPC.
+  Spotify Soloist is the recommended local receiver; its documented controls
+  play music via the Pi's audio hardware. YouTube uses a visible official
+  IFrame player on the same Pi, with local LVGL controls; a graphical display
+  of at least 200×200 is mandatory. No stream extraction or protected downloads.
+  Nature artwork, local library and permitted direct audio downloads remain.
 - **AI Chat:** conversation history, OpenAI-compatible LM Studio model API,
   asynchronous network requests, configurable endpoint and model. Start LM
   Studio's server with LAN access and use the PC's IP, e.g. a URL ending in
@@ -48,36 +47,112 @@ path of `services/main.py`. Ctrl-C/SIGTERM closes the worker, shell and player.
   transcription, review/edit recognized content before saving, typed notes and
   saved note list. Tesseract is not a specialized handwriting model; accuracy
   for cursive and unconstrained handwriting is not established.
-- **Browser:** lightweight HTTP(S) text reader with first accessible image,
-  scrollable text and linked URLs. No JavaScript execution, cookies or full
-  desktop HTML rendering.
+- **Browser:** Lite mode preserves the text/image reader. Smart mode executes
+  JavaScript in a local browser and applies Mozilla Readability. Full mode
+  displays a real browser screenshot and forwards taps, scrolling, typing,
+  Enter, back, forward and reload. No PC required. The browser engine runs
+  on demand and closes after three minutes of inactivity.
 - **Terminal:** persistent real PTY shell with command input and Ctrl-C.
   Text output is simplified; full-screen ANSI/curses applications are not
   supported by this renderer.
-- **Settings:** LM Studio endpoint/model, OCR preference and nature theme
-  persistence. Local and online ink recognition remain explicit choices.
+- **Settings:** standalone setup pages for browser engine/start/status, Spotify
+  key/start/status, YouTube local player, LM Studio connection/model, appearance,
+  OCR and local dependency diagnostics.
 
 The status bar has a clock, network indicator, menu, active-app name and
 original moss sprite changing state on activity. Actual Patrick Hand glyphs
 and original vector-derived artwork are built into the executable.
 
-## Spotify authorization
+## Local setup (no PC needed except LM Studio)
 
-Create a Spotify developer app and register a supported redirect URI, e.g.
-`http://127.0.0.1:8765/callback`. Set the same URI in the authorization command:
+Open **Settings → Diagnostics** to see the dependencies detected on the Pi.
+The software does not silently install system packages or accept service
+terms on your behalf. Use the setup screens after installing the required
+components.
+
+### JavaScript browser
+
+WPE WebKit is the preferred low-resource engine. On Raspberry Pi OS releases
+providing the following packages:
 
 ```sh
-python3 services/spotify_auth.py YOUR_CLIENT_ID http://127.0.0.1:8765/callback
+sudo apt install cog wpewebkit-driver python3-selenium
 ```
 
-Open the printed URL on the PC and approve the requested scopes. Copy the
-complete browser redirect address into the command prompt, including its query
-parameters (the loopback page itself need not load). The PKCE flow checks state
-and stores tokens privately, refreshing them when expired. Alternatively,
-set the short-lived `MOSS_SPOTIFY_TOKEN` environment variable. Spotify playback
-requires Premium and an available Spotify Connect playback device. No credentials
-are committed.
+The browser uses Cog's headless platform (the WPEBackend-fdo plug-in must be
+available) with WPEWebDriver and Selenium. WPE's headless support and package
+availability depend on the distro build. If it fails, use Chromium:
 
+```sh
+sudo apt install chromium python3-venv python3-pil
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install playwright
+```
+
+Run Moss from the activated environment so its Python subprocess can import
+Playwright. The system Chromium is used, not a separate downloaded Chrome.
+On ARM32, prefer WPE because Playwright support can vary. Do not disable the
+browser sandbox or run Moss as root. In **Settings → Browser**, select Auto,
+WPE or Chromium, then Start to test the actual renderer. Status displays the
+local bridge and dependency state. The Smart browser starts it automatically
+on the first request. Use **Browser → Mode** to select Lite, Smart or Full.
+Tap the rendered full page, use Type for focused inputs, and use the App actions
+menu for Enter, reload and forward. Smart mode has a selectable link list.
+Switching engines closes the old session; browser credentials are not shared
+with your PC. The local bridge uses a private generated token and loopback
+network binding, not a public browser automation port.
+
+Mozilla Readability 0.6.0 is vendored unmodified from
+https://github.com/mozilla/readability/tree/0.6.0 under Apache-2.0
+(see `services/vendor/LICENSE.md`). The engine is not bundled.
+
+### Spotify — local playback
+
+Download Spotify Soloist for the Pi's architecture from the official
+[download page](https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates).
+It is not redistributed in this repository. ARM64 releases are primarily
+tested on Trixie; Bookworm compatibility must be checked according to the
+current download documentation. Install with the executable on PATH (or set
+`MOSS_SOLOIST` to its path), and configure PipeWire/PulseAudio and an audio output.
+
+In the Spotify Developer dashboard generate your personal Soloist API key
+(Premium required for setup). On the Pi choose **Settings → Spotify → API Key**,
+paste it, then Start. The key is passed over private stdin to the official
+setup command, not through the command-line argument list. Pair Moss Mayhem
+from Spotify on your phone once. In Music → Menu → App actions select Spotify.
+The audio is decoded and output on the Pi. Soloist's documented control socket
+is bound to 127.0.0.1:9090; adjust with MOSS_SOLOIST_PORT if needed. Command
+controls and status require a reachable, paired Soloist installation.
+Official builds expire after 90 days and must be downloaded again. Check
+`soloist.log` in the state directory for startup errors.
+
+### YouTube — supported visible player
+
+The official YouTube IFrame player needs at least 200×200 visible pixels.
+A 250×122 e-paper panel cannot accommodate it. Connect a suitable local
+HDMI/display and launch Moss in a local graphical session (Wayland/X11).
+Install Chromium and choose **Settings → YouTube → Open player**. This opens
+an actual official YouTube player on the Pi, with its normal controls and
+ads. Select YouTube in Music → App actions, enter a video ID or watch URL,
+and control the visible player. The local page reports state and rejects
+control while hidden or unavailable. It does not provide the full YouTube
+Music Premium library or offline catalog. No PC, unofficial extraction,
+background hidden player or audio separation is used. Without the extra
+display, this supported YouTube provider remains unavailable.
+
+### Native local browser test
+
+Run on a device with the actual engine installed, from the repo root:
+
+```sh
+python3 tests/browser_live.py --engine chromium --executable /usr/bin/chromium
+# or:
+python3 tests/browser_live.py --engine wpe
+```
+
+This runs JavaScript in the engine, extracts the resulting DOM with Readability
+and verifies a PNG screenshot; no mock browser is used.
 ## Architecture
 
 - `src/driver/`: hardware interfaces. `src/middleware/`: LVGL HAL, touch and
@@ -103,8 +178,10 @@ ink to the configured model only after explicit selection.
 
 `make test` checks real LVGL rendering/navigation, service subprocess transport,
 real PTY output, HTTP parsing/image handling, settings and note persistence, and
-the authorized audio download path against a local test HTTP endpoint. The
+the authorized audio download path against a local test HTTP endpoint, bridge
+authentication/lifecycle and the visible-display requirement. The
 application itself has no simulated hardware mode and no fake service responses.
 The Pi display, touch, Bluetooth and audio still require physical hardware
 testing. Third-party accounts and the PC's LM Studio service require user
-configuration; live provider authentication/playback was not tested here.
+configuration; live provider authentication/playback and ARM browser engine
+compatibility require on-device testing.

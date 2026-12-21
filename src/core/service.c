@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -29,19 +30,25 @@ const char *service_path(const char *name){
 }
 bool service_start(service_done done,const char *action,const char *a,const char *b,const char *c){
     if(service_busy())return false;
-    int p[2];if(pipe(p))return false;
+    int p[2],input[2];if(pipe(p))return false;
+    if(socketpair(AF_UNIX,SOCK_STREAM,0,input)){close(p[0]);close(p[1]);return false;}
     fcntl(p[0],F_SETFL,O_NONBLOCK);fcntl(p[0],F_SETFD,FD_CLOEXEC);
     posix_spawn_file_actions_t fa;posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_adddup2(&fa,input[1],STDIN_FILENO);
+    posix_spawn_file_actions_addclose(&fa,input[0]);posix_spawn_file_actions_addclose(&fa,input[1]);
     posix_spawn_file_actions_adddup2(&fa,p[1],STDOUT_FILENO);
     posix_spawn_file_actions_adddup2(&fa,p[1],STDERR_FILENO);
     posix_spawn_file_actions_addclose(&fa,p[0]);posix_spawn_file_actions_addclose(&fa,p[1]);
     posix_spawnattr_t attr;posix_spawnattr_init(&attr);
     posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETPGROUP);posix_spawnattr_setpgroup(&attr,0);
     const char *script=getenv("MOSS_SERVICE");if(!script)script="services/main.py";
-    char *argv[]={"python3",(char *)script,(char *)action,(char *)a,(char *)b,(char *)c,NULL};
+    char *argv[]={"python3",(char *)script,(char *)action,"--stdin",NULL};
     int error=posix_spawnp(&child,"python3",&fa,&attr,argv,environ);
-    posix_spawn_file_actions_destroy(&fa);posix_spawnattr_destroy(&attr);close(p[1]);
-    if(error){close(p[0]);child=-1;return false;}
+    posix_spawn_file_actions_destroy(&fa);posix_spawnattr_destroy(&attr);close(p[1]);close(input[1]);
+    if(error){close(input[0]);close(p[0]);child=-1;return false;}
+    const char *values[]={a,b,c};
+    for(int i=0;i<3&&values[i];i++){size_t left=strlen(values[i])+1;const char *cursor=values[i];while(left){ssize_t n=send(input[0],cursor,left,MSG_NOSIGNAL);if(n<0&&errno==EINTR)continue;if(n<=0)break;cursor+=n;left-=(size_t)n;}}
+    close(input[0]);
     fd=p[0];used=0;output[0]=0;callback=done;deadline=time(NULL)+100;
     return true;
 }

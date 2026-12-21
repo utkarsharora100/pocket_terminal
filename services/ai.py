@@ -29,3 +29,11 @@ def transcribe(path):
     with Image.open(path) as im: im.save(buf,format="PNG")
     encoded=base64.b64encode(buf.getvalue()).decode()
     return complete([{"role":"user","content":[{"type":"text","text":"Transcribe the handwritten text exactly. Output only the text, or [unreadable]."},{"type":"image_url","image_url":{"url":"data:image/png;base64,"+encoded}}]}],300)
+
+def check_models():
+    endpoint=config().get("endpoint","").rstrip("/")
+    if not endpoint:raise ValueError("Set the LM Studio URL in Settings.")
+    if not endpoint.endswith("/v1"):endpoint+="/v1"
+    raw,_,_=request(endpoint+"/models",token=os.environ.get("MOSS_LM_TOKEN"),timeout=8)
+    models=json.loads(raw).get("data",[])
+    return "LM Studio reachable.\n"+"\n".join(str(m["id"]) for m in models) if models else "LM Studio reachable; no loaded models."

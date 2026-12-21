@@ -20,6 +20,7 @@ def page(url):
     if "://" not in url: url="https://"+url
     image_file=STATE/"reader.rgb"
     image_file.unlink(missing_ok=True)
+    (STATE/"browser-links.txt").unlink(missing_ok=True)
     raw,final,mime=request(url,limit=1_500_000)
     if mime.startswith("image/"): image(raw)
     elif mime in ("text/html","application/xhtml+xml"):
@@ -31,6 +32,7 @@ def page(url):
             except Exception: continue
         text="\n".join(" ".join(p.split()) for p in "".join(parser.parts).splitlines() if p.strip())
         links="\n".join(dict.fromkeys(urljoin(final,x) for x in parser.links[:15] if not x.startswith(("#","javascript:"))))
+        (STATE/"browser-links.txt").write_text(links,encoding="utf-8")
         return (text+"\n\nLinks:\n"+links)[:12000] or "No readable text."
     else: return raw.decode("utf-8","replace")[:12000]
     return "Image loaded."

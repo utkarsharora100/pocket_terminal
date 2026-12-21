@@ -7,6 +7,11 @@ def library():
 def spotify(action, value=""):
     access=token()
     base="https://api.spotify.com/v1/me/player"
+    if action=="now":
+        raw,_,_=request(base,token=access)
+        if not raw:return "No active player."
+        current=json.loads(raw);item=current.get("item") or {};device=current.get("device") or {}
+        return str(item.get("name","No track"))+"\nDevice: "+str(device.get("name","Unknown"))
     if action=="devices":
         raw,_,_=request(base+"/devices",token=access)
         return "\n".join(d["name"]+" | "+str(d["id"]) for d in json.loads(raw)["devices"]) or "No Spotify Connect device."

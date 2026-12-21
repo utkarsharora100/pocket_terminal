@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""A private, single-session HTTP bridge for actual local or remote browser rendering."""
+import argparse, base64, hmac, io, json, os, sys, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from PIL import Image
+from browser_engine import create
+def picture(raw,width,height):
+    if not raw:return None
+    with Image.open(io.BytesIO(raw)) as im:
+        im=im.convert("L")
+        if (width,height)==(104,64):
+            im.thumbnail((width,height));canvas=Image.new("L",(width,height),255)
+            canvas.paste(im,((width-im.width)//2,(height-im.height)//2));im=canvas
+        else:im=im.resize((width,height),Image.Resampling.LANCZOS)
+        pixels=im.convert("1")
+        data=pixels.get_flattened_data() if hasattr(pixels,"get_flattened_data") else pixels.getdata()
+        return base64.b64encode(bytes(v for p in data for v in ((255,255) if p else (0,0)))).decode()
+class Session:
+    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False
+    def close(self):
+        if self.engine:self.engine.close();self.engine=None
+    def execute(self,request):
+        self.last_used=time.monotonic()
+        if not isinstance(request,dict):raise ValueError("Expected a JSON object.")
+        action=request.get("action");mode=request.get("mode","smart")
+        if mode not in ("smart","full"):raise ValueError("Unknown browser mode.")
+        if action=="close":self.close();return {"text":"Browser session closed."}
+        if action not in ("navigate","reload","back","forward","scroll","click","type","enter","view"):raise ValueError("Unknown browser action.")
+        if self.engine is None:self.engine=create(self.args.engine,self.args.executable,self.args.profile,self.args.driver_url)
+        e=self.engine
+        if action=="navigate":e.navigate(str(request.get("value",""))[:2048])
+        elif action=="reload":e.reload()
+        elif action=="back":e.back()
+        elif action=="forward":e.forward()
+        elif action=="scroll":
+            amount=int(request.get("value",0))
+            if abs(amount)>1000:raise ValueError("Scroll out of range.")
+            e.scroll(amount)
+        elif action=="click":
+            x,y=map(float,str(request["value"]).split(","))
+            if not 0<=x<1 or not 0<=y<1:raise ValueError("Tap out of range.")
+            e.click(x,y)
+        elif action=="type":e.type(str(request.get("value",""))[:2000])
+        elif action=="enter":e.enter()
+        elif action!="view":raise ValueError("Unknown browser action.")
+        if mode=="full":return {"text":"Page mode","image":picture(e.screenshot(),244,70),"mode":"full"}
+        article=e.reader()
+        return {"text":article.get("text",""),"title":article.get("title",""),"url":article.get("url",""),"links":article.get("links",[]),"image":picture(e.image(),104,64),"mode":"smart"}
+def handler(session,token):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,fmt,*args):pass
+        def do_GET(self):
+            if self.path!="/health":self.send_error(404);return
+            if not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token):self.send_error(401);return
+            raw=json.dumps({"engine":session.args.engine,"active":session.engine is not None}).encode();self.send_response(200);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
+        def do_POST(self):
+            if self.path not in ("/v1/browser","/shutdown"):self.send_error(404);return
+            if not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token):
+                self.send_error(401);return
+            try:
+                n=int(self.headers.get("Content-Length",0))
+                if n<=0 or n>16000:raise ValueError("Invalid request length.")
+                data=json.loads(self.rfile.read(n))
+                if self.path=="/shutdown":session.stop=True;result={"text":"Stopping."}
+                else:result=session.execute(data)
+                status=200
+            except Exception as exc:result={"error":str(exc)[:1500]};status=422
+            raw=json.dumps(result,ensure_ascii=False).encode()
+            self.send_response(status);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(raw)));self.end_headers()
+            try:self.wfile.write(raw)
+            except BrokenPipeError:pass
+    return Handler
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--engine",choices=["chromium","wpe"],default="chromium")
+    p.add_argument("--executable");p.add_argument("--profile");p.add_argument("--driver-url")
+    p.add_argument("--host",default="127.0.0.1");p.add_argument("--port",type=int,default=9877)
+    args=p.parse_args();token=os.environ.get("MOSS_BROWSER_TOKEN","")
+    if len(token)<24:sys.exit("Set MOSS_BROWSER_TOKEN to a random secret of at least 24 characters.")
+    if args.host not in ("127.0.0.1","localhost"):sys.exit("Bind on loopback; use an SSH tunnel for remote access.")
+    session=Session(args);server=HTTPServer((args.host,args.port),handler(session,token))
+    try:
+        print(f"Browser bridge: {args.engine} on {args.host}:{server.server_port}",flush=True);server.timeout=1
+        while not session.stop:
+            server.handle_request()
+            if session.engine and time.monotonic()-session.last_used>180:session.close()
+    except KeyboardInterrupt:pass
+    finally:server.server_close();session.close()
+if __name__=="__main__":main()
