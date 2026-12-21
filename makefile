@@ -3,16 +3,17 @@ TARGET = moss_mayhem
 BUILD_DIR = build
 
 CPPFLAGS += -DUSE_LGPIO_LIB=1 -DLV_CONF_INCLUDE_SIMPLE
-CPPFLAGS += -I. -Isrc/ui -Isrc/driver -Isrc/middleware
+CPPFLAGS += -I. -Isrc/ui -Isrc/driver -Isrc/middleware -Isrc/core -Isrc/apps -Isrc/assets
 CFLAGS ?= -O2 -Wall
 CFLAGS += -pthread -MMD -MP
-LDLIBS += -llgpio -lm -pthread
+LDLIBS += -llgpio -lm -pthread -lutil
 
 APP_SRCS = main.c src/ui/ui.c \
            src/middleware/epd_hal.c src/middleware/touch_hal.c \
            src/middleware/tick_hal.c \
            src/driver/DEV_Config.c src/driver/EPD_2in13_V4.c \
            src/driver/GT1151.c
+APP_SRCS += $(wildcard src/core/*.c src/apps/*.c src/assets/*.c)
 LVGL_SRCS = $(shell if [ -d lvgl/src ]; then find lvgl/src -name '*.c'; fi)
 OBJS = $(addprefix $(BUILD_DIR)/,$(APP_SRCS:.c=.o) $(LVGL_SRCS:.c=.o))
 DEPS = $(OBJS:.o=.d)
@@ -34,3 +35,13 @@ clean:
 	rm -rf $(BUILD_DIR) $(TARGET)
 
 -include $(DEPS)
+
+
+.PHONY: test
+TEST_OBJS = $(filter-out $(BUILD_DIR)/main.o $(BUILD_DIR)/src/driver/% $(BUILD_DIR)/src/middleware/%,$(OBJS))
+test: $(TARGET)
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/ui_smoke.c $(TEST_OBJS) -o $(BUILD_DIR)/ui_smoke -lm -pthread -lutil
+	@temp=$$(mktemp -d); MOSS_STATE=$$temp $(BUILD_DIR)/ui_smoke; result=$$?; rm -rf "$$temp"; exit $$result
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/core_test.c $(BUILD_DIR)/src/core/service.o $(BUILD_DIR)/src/core/process.o -o $(BUILD_DIR)/core_test -pthread -lutil
+	@temp=$$(mktemp -d); MOSS_STATE=$$temp $(BUILD_DIR)/core_test; result=$$?; rm -rf "$$temp"; exit $$result
+	python3 -m unittest discover -s tests -p 'test_*.py'

@@ -1,5 +1,6 @@
-/build/
-/moss_mayhem
-/pocket_terminal
-*.o
-*.d
+build/
+moss_mayhem
+__pycache__/
+*.pyc
+tests/*.pgm
+tests/*.png

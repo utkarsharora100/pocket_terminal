@@ -1,145 +1,139 @@
 #include "ui.h"
-
+#include "assets.h"
+#include "process.h"
 #include <stdio.h>
-#include <sys/utsname.h>
-
-#include "lvgl/lvgl.h"
-
-enum {
-    SCREEN_WIDTH = 250,
-    SCREEN_HEIGHT = 122,
-    HEADER_HEIGHT = 26,
-    MARGIN = 6
-};
-
-static lv_obj_t *home_screen;
-static lv_obj_t *system_screen;
-static lv_obj_t *display_screen;
-
-static lv_obj_t *make_label(lv_obj_t *parent, const char *text,
-                           const lv_font_t *font, int x, int y,
-                           int width, int height, lv_color_t color)
-{
-    lv_obj_t *label = lv_label_create(parent);
-    lv_obj_remove_style_all(label);
-    lv_obj_set_style_text_font(label, font, 0);
-    lv_obj_set_style_text_color(label, color, 0);
-    lv_obj_set_pos(label, x, y);
-    lv_obj_set_size(label, width, height);
-    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
-    lv_label_set_text(label, text);
-    return label;
+#include <string.h>
+#include <time.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <sys/socket.h>
+static lv_obj_t *screen,*body,*header,*heading,*clock_label,*sprite,*status,*popup,*editor,*output;
+static app_id current;
+static text_done on_text;
+static char theme[16]="Forest";
+static int last_minute=-1;
+static uint32_t mood_tick;
+static bool mood_pending;
+static bool online;
+static bool has_network(void){
+    struct ifaddrs *addrs=NULL;if(getifaddrs(&addrs))return false;bool found=false;
+    for(struct ifaddrs *p=addrs;p;p=p->ifa_next)if(p->ifa_addr&&p->ifa_addr->sa_family==AF_INET&&(p->ifa_flags&IFF_UP)&&!(p->ifa_flags&IFF_LOOPBACK)){found=true;break;}
+    freeifaddrs(addrs);return found;
 }
-
-static lv_obj_t *make_screen(const char *title)
-{
-    lv_obj_t *screen = lv_obj_create(NULL);
-    lv_obj_remove_style_all(screen);
-    lv_obj_set_size(screen, SCREEN_WIDTH, SCREEN_HEIGHT);
-    lv_obj_set_style_bg_color(screen, lv_color_white(), 0);
-    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(screen, 0, 0);
-    lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
-
-    lv_obj_t *header = lv_obj_create(screen);
-    lv_obj_remove_style_all(header);
-    lv_obj_set_pos(header, 0, 0);
-    lv_obj_set_size(header, SCREEN_WIDTH, HEADER_HEIGHT);
-    lv_obj_set_style_bg_color(header, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
-    lv_obj_remove_flag(header, LV_OBJ_FLAG_SCROLLABLE);
-
-    make_label(header, title, &lv_font_montserrat_14,
-               MARGIN, 4, SCREEN_WIDTH - 2 * MARGIN, 19,
-               lv_color_white());
-    return screen;
+static const app_entry *entry(app_id id){for(const app_entry *a=moss_apps;a->id!=APP_COUNT;a++)if(a->id==id)return a;return NULL;}
+app_id ui_current(void){return current;}
+lv_obj_t *ui_body(void){return body;}
+static lv_obj_t *panel(lv_obj_t *parent,int x,int y,int w,int h){
+    lv_obj_t *o=lv_obj_create(parent);lv_obj_remove_style_all(o);lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);
+    lv_obj_set_style_bg_color(o,lv_color_white(),0);lv_obj_set_style_bg_opa(o,LV_OPA_COVER,0);lv_obj_remove_flag(o,LV_OBJ_FLAG_SCROLLABLE);return o;
 }
-
-static void navigate(lv_event_t *event)
-{
-    lv_obj_t *destination = lv_event_get_user_data(event);
-    lv_screen_load(destination);
+lv_obj_t *ui_label(lv_obj_t *parent,const char *text,int x,int y,int w,int h){
+    lv_obj_t *o=lv_label_create(parent);lv_obj_remove_style_all(o);lv_obj_set_style_text_font(o,&moss_hand,0);
+    lv_obj_set_style_text_color(o,lv_color_black(),0);lv_obj_set_pos(o,x,y);lv_obj_set_width(o,w);
+    if(h>0){lv_obj_set_height(o,h);lv_label_set_long_mode(o,LV_LABEL_LONG_MODE_DOTS);}
+    lv_label_set_text(o,text);return o;
 }
-
-static lv_obj_t *make_button(lv_obj_t *parent, int x, int y,
-                            int width, int height, lv_obj_t *destination)
-{
-    lv_obj_t *button = lv_button_create(parent);
-    lv_obj_remove_style_all(button);
-    lv_obj_set_pos(button, x, y);
-    lv_obj_set_size(button, width, height);
-    lv_obj_set_style_bg_color(button, lv_color_white(), 0);
-    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(button, lv_color_black(), 0);
-    lv_obj_set_style_border_width(button, 1, 0);
-    lv_obj_set_style_radius(button, 0, 0);
-    lv_obj_set_style_pad_all(button, 0, 0);
-    lv_obj_remove_flag(button, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_event_cb(button, navigate, LV_EVENT_CLICKED, destination);
-    return button;
+lv_obj_t *ui_button(lv_obj_t *parent,const char *text,int x,int y,int w,int h,lv_event_cb_t cb,void *data){
+    lv_obj_t *o=lv_button_create(parent);lv_obj_remove_style_all(o);lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);
+    lv_obj_set_style_bg_color(o,lv_color_white(),0);lv_obj_set_style_bg_opa(o,LV_OPA_COVER,0);lv_obj_set_style_border_color(o,lv_color_black(),0);
+    lv_obj_set_style_border_width(o,1,0);lv_obj_set_style_radius(o,3,0);
+    lv_obj_remove_flag(o,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *label=ui_label(o,text,0,0,w-4,0);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);lv_obj_set_height(label,h-1);lv_label_set_long_mode(label,LV_LABEL_LONG_MODE_DOTS);lv_obj_center(label);
+    if(cb)lv_obj_add_event_cb(o,cb,LV_EVENT_CLICKED,data);
+    return o;
 }
-
-static void add_home_tile(lv_obj_t *destination, int x,
-                          const char *title, const char *description)
-{
-    const int tile_width = 116;
-    lv_obj_t *tile = make_button(home_screen, x, 34, tile_width, 80,
-                                destination);
-    make_label(tile, title, &lv_font_montserrat_14, 8, 18,
-               tile_width - 16, 19, lv_color_black());
-    make_label(tile, description, &lv_font_unscii_8, 8, 43,
-               tile_width - 16, 10, lv_color_black());
-}
-
-static void add_back_button(lv_obj_t *screen)
-{
-    const int width = SCREEN_WIDTH - 2 * MARGIN;
-    lv_obj_t *button = make_button(screen, MARGIN, 86, width, 30,
-                                  home_screen);
-    make_label(button, "Back", &lv_font_montserrat_14,
-               8, 5, width - 16, 18, lv_color_black());
-}
-
-static void add_info_line(lv_obj_t *screen, const char *text, int y)
-{
-    make_label(screen, text, &lv_font_unscii_8, MARGIN, y,
-               SCREEN_WIDTH - 2 * MARGIN, 12, lv_color_black());
-}
-
-void ui_init(void)
-{
-    char line[160];
-    struct utsname info;
-    lv_display_t *display = lv_display_get_default();
-
-    home_screen = make_screen("Moss Mayhem");
-    system_screen = make_screen("System");
-    display_screen = make_screen("Display");
-
-    add_home_tile(system_screen, 6, "System", "Kernel");
-    add_home_tile(display_screen, 128, "Display", "Panel");
-
-    if (uname(&info) == 0) {
-        snprintf(line, sizeof(line), "OS: %s", info.sysname);
-        add_info_line(system_screen, line, 34);
-        snprintf(line, sizeof(line), "Kernel: %s", info.release);
-        add_info_line(system_screen, line, 50);
-        snprintf(line, sizeof(line), "CPU: %s", info.machine);
-        add_info_line(system_screen, line, 66);
-    } else {
-        add_info_line(system_screen, "System information unavailable", 34);
+static void go(lv_event_t *e){ui_open((app_id)(intptr_t)lv_event_get_user_data(e));}
+static void show_home(void){
+    for(int i=APP_GADGETS;i<=APP_TERMINAL;i++){
+        const app_entry *a=entry(i);int j=i-1;
+        lv_obj_t *tile=ui_button(body,"",(j%3)*83+2,(j/3)*50+1,80,48,go,(void*)(intptr_t)i);
+        lv_obj_set_style_border_width(tile,0,0);
+        lv_obj_t *im=lv_image_create(tile);lv_image_set_src(im,a->icon);lv_obj_align(im,LV_ALIGN_TOP_MID,0,-1);
+        lv_obj_t *label=ui_label(tile,a->name,0,29,78,18);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
     }
-    add_back_button(system_screen);
-
-    snprintf(line, sizeof(line), "Resolution: %ld x %ld",
-             (long)lv_display_get_horizontal_resolution(display),
-             (long)lv_display_get_vertical_resolution(display));
-    add_info_line(display_screen, line, 34);
-    add_info_line(display_screen, "E-paper / monochrome", 50);
-    snprintf(line, sizeof(line), "LVGL: %d.%d.%d",
-             LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH);
-    add_info_line(display_screen, line, 66);
-    add_back_button(display_screen);
-
-    lv_screen_load(home_screen);
 }
+void ui_status(const char *text){
+    lv_obj_set_style_text_font(status,&moss_hand,0);lv_label_set_text(status,text?text:"");
+    lv_image_set_src(sprite,service_busy()?&moss_sprite_awake:&moss_sprite_wink);
+    mood_tick=lv_tick_get();mood_pending=true;
+}
+void ui_menu_close(void){if(popup){lv_obj_delete(popup);popup=NULL;editor=NULL;on_text=NULL;}}
+void ui_open(app_id id){
+    ui_menu_close();service_cancel();current=id;output=NULL;lv_obj_clean(body);lv_obj_scroll_to_y(body,0,LV_ANIM_OFF);
+    const app_entry *a=entry(id);lv_label_set_text(heading,a?a->name:"Moss Mayhem");ui_status("");
+    if(a&&a->open)a->open();else show_home();
+}
+static void menu_settings(lv_event_t *e){(void)e;ui_open(APP_SETTINGS);}
+static void menu_action(lv_event_t *e){(void)e;const app_entry *a=entry(current);ui_menu_close();if(a&&a->menu)a->menu();}
+static void menu(lv_event_t *e){
+    (void)e;if(popup){ui_menu_close();return;}
+    popup=panel(screen,61,20,128,76);lv_obj_set_style_border_width(popup,1,0);
+    ui_button(popup,"Home",3,3,122,22,go,(void*)(intptr_t)APP_HOME);
+    ui_button(popup,"Settings",3,27,122,22,menu_settings,NULL);
+    const app_entry *a=entry(current);if(a&&a->menu)ui_button(popup,"App actions",3,51,122,22,menu_action,NULL);
+    else ui_button(popup,"Close",3,51,122,22,menu,NULL);
+}
+static void prompt_cancel(lv_event_t *e){(void)e;ui_menu_close();}
+static void prompt_submit(lv_event_t *e){
+    (void)e;if(!editor)return;
+    char copy[2048];snprintf(copy,sizeof(copy),"%s",lv_textarea_get_text(editor));text_done done=on_text;
+    ui_menu_close();if(done)done(copy);
+}
+void ui_prompt(const char *title,const char *initial,bool password,text_done done){
+    ui_menu_close();popup=panel(screen,0,0,250,122);
+    ui_label(popup,title,3,0,141,18);
+    ui_button(popup,"OK",146,0,50,21,prompt_submit,NULL);ui_button(popup,"Cancel",198,0,51,21,prompt_cancel,NULL);
+    editor=lv_textarea_create(popup);lv_obj_set_pos(editor,1,22);lv_obj_set_size(editor,248,25);lv_textarea_set_one_line(editor,true);
+    lv_textarea_set_max_length(editor,2000);lv_textarea_set_password_mode(editor,password);
+    lv_obj_set_style_text_font(editor,&lv_font_montserrat_12,0);lv_obj_set_style_pad_all(editor,2,0);
+    lv_textarea_set_text(editor,initial?initial:"");
+    lv_obj_t *kb=lv_keyboard_create(popup);lv_obj_set_pos(kb,0,47);lv_obj_set_size(kb,250,75);lv_keyboard_set_textarea(kb,editor);
+    lv_obj_set_style_text_font(kb,&lv_font_montserrat_12,LV_PART_ITEMS);
+    lv_obj_add_event_cb(kb,prompt_submit,LV_EVENT_READY,NULL);lv_obj_add_event_cb(kb,prompt_cancel,LV_EVENT_CANCEL,NULL);
+    on_text=done;
+}
+void ui_output_image(const char *text,const lv_image_dsc_t *image){
+    if(output)lv_obj_delete(output);
+    output=panel(body,2,29,246,72);lv_obj_set_style_border_width(output,1,0);lv_obj_add_flag(output,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(output,LV_DIR_VER);
+    int y=2;if(image){lv_obj_t *im=lv_image_create(output);lv_image_set_src(im,image);lv_obj_set_pos(im,2,2);y+=image->header.h+2;}
+    lv_obj_t *label=ui_label(output,text,3,y,237,0);lv_obj_set_style_text_font(label,&lv_font_montserrat_12,0);
+    if(current==APP_TERMINAL){lv_obj_update_layout(output);lv_obj_scroll_to_y(output,lv_obj_get_scroll_bottom(output),LV_ANIM_OFF);}
+}
+void ui_output(const char *text){ui_output_image(text,NULL);}
+static void result(bool ok,const char *text){ui_status(ok?"OK":"!");ui_output(text);}
+void ui_request_cb(service_done done,const char *action,const char *a,const char *b,const char *c){
+    if(service_busy()){ui_status("Wait");return;}
+    if(service_start(done,action,a,b,c)){ui_status("...");ui_output("Working...");}
+    else {ui_status("!");ui_output("Could not start service.");}
+}
+void ui_request(const char *action,const char *a,const char *b,const char *c){ui_request_cb(result,action,a,b,c);}
+const char *ui_theme(void){return theme;}
+void ui_set_theme(const char *name){
+    snprintf(theme,sizeof(theme),"%s",name);
+    lv_obj_set_style_border_width(header,!strcmp(theme,"Moon")?2:1,0);
+    lv_obj_set_style_border_side(header,LV_BORDER_SIDE_BOTTOM,0);
+    lv_obj_set_style_border_color(header,lv_color_black(),0);
+}
+static void theme_loaded(bool ok,const char *text){if(ok){char value[20];snprintf(value,sizeof(value),"%s",text);value[strcspn(value,"\r\n")]=0;ui_set_theme(value);}}
+void ui_init(void){
+    screen=panel(NULL,0,0,250,122);body=panel(screen,0,21,250,101);header=panel(screen,0,0,250,21);
+    ui_button(header,"<",0,0,21,20,go,(void*)(intptr_t)APP_HOME);
+    heading=ui_label(header,"Moss Mayhem",23,0,92,20);
+    ui_button(header,"Menu",116,0,39,20,menu,NULL);
+    status=ui_label(header,"",157,0,23,20);clock_label=ui_label(header,"--:--",181,0,40,20);
+    sprite=lv_image_create(header);lv_image_set_src(sprite,&moss_sprite_idle);lv_obj_set_pos(sprite,228,1);
+    ui_set_theme("Forest");lv_screen_load(screen);ui_open(APP_HOME);
+    service_start(theme_loaded,"get","theme",NULL,NULL);
+}
+void ui_poll(void){
+    service_poll();
+    if(mood_pending&&!service_busy()&&lv_tick_elaps(mood_tick)>700){lv_image_set_src(sprite,&moss_sprite_idle);mood_pending=false;lv_obj_set_style_text_font(status,&lv_font_montserrat_12,0);lv_label_set_text(status,online?LV_SYMBOL_WIFI:"-");}
+    time_t now=time(NULL);struct tm tm;
+    if(localtime_r(&now,&tm)&&tm.tm_min!=last_minute){
+        last_minute=tm.tm_min;online=has_network();if(!mood_pending&&!service_busy()){lv_obj_set_style_text_font(status,&lv_font_montserrat_12,0);lv_label_set_text(status,online?LV_SYMBOL_WIFI:"-");}char timebuf[8];strftime(timebuf,sizeof(timebuf),"%H:%M",&tm);lv_label_set_text(clock_label,timebuf);
+    }
+    if(terminal_poll()&&current==APP_TERMINAL)ui_output(terminal_text());
+    player_active();
+}
+void ui_shutdown(void){service_cancel();terminal_close();player_stop();}

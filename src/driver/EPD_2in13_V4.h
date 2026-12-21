@@ -53,4 +53,6 @@ void EPD_2in13_V4_Display_Partial_Wait(UBYTE *Image);
 void EPD_2in13_V4_Sleep(void);
 
 
+int EPD_2in13_V4_Failed(void);
 #endif
+

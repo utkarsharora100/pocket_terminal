@@ -14,9 +14,9 @@
 #include <fcntl.h>
 
 #if USE_LGPIO_LIB
-int GPIO_Handle;
-int SPI_Handle;
-int IIC_Handle;
+int GPIO_Handle=-1;
+int SPI_Handle=-1;
+int IIC_Handle=-1;
 #endif
 
 /**
@@ -178,35 +178,19 @@ UBYTE DEV_ModuleInit(void)
 	DEV_HARDWARE_I2C_begin("/dev/i2c-1");
 	DEV_HARDWARE_I2C_setSlaveAddress(IIC_Address);
 #elif  USE_LGPIO_LIB
-    char buffer[NUM_MAXBUF];
-    FILE *fp;
-
-    fp = popen("cat /proc/cpuinfo | grep 'Raspberry Pi 5'", "r");
-    if (fp == NULL) {
-        Debug("It is not possible to determine the model of the Raspberry PI\n");
-        return -1;
+    char model[128]={0};
+    FILE *fp=fopen("/proc/device-tree/model","r");
+    if(fp){fread(model,1,sizeof(model)-1,fp);fclose(fp);}
+    GPIO_Handle=lgGpiochipOpen(strstr(model,"Raspberry Pi 5")?4:0);
+    if(GPIO_Handle<0){fprintf(stderr,"Cannot open GPIO chip: %d\n",GPIO_Handle);return 1;}
+    SPI_Handle=lgSpiOpen(0,0,10000000,0);
+    IIC_Handle=lgI2cOpen(1,IIC_Address,0);
+    if(SPI_Handle<0||IIC_Handle<0){
+        fprintf(stderr,"Cannot open SPI or I2C: %d %d\n",SPI_Handle,IIC_Handle);
+        if(SPI_Handle>=0)lgSpiClose(SPI_Handle);
+        if(IIC_Handle>=0)lgI2cClose(IIC_Handle);
+        lgGpiochipClose(GPIO_Handle);return 1;
     }
-
-    if(fgets(buffer, sizeof(buffer), fp) != NULL)
-    {
-        GPIO_Handle = lgGpiochipOpen(4);
-        if (GPIO_Handle < 0)
-        {
-            Debug( "gpiochip4 Export Failed\n");
-            return -1;
-        }
-    }
-    else
-    {
-        GPIO_Handle = lgGpiochipOpen(0);
-        if (GPIO_Handle < 0)
-        {
-            Debug( "gpiochip0 Export Failed\n");
-            return -1;
-        }
-    }
-    SPI_Handle = lgSpiOpen(0, 0, 10000000, 0);
-    IIC_Handle = lgI2cOpen(1,IIC_Address,0);
     DEV_GPIO_Init();
 #elif USE_GPIOD_LIB
     GPIOD_Export();
@@ -253,6 +237,7 @@ void DEV_SPI_Write_nByte(uint8_t *pData, uint32_t Len)
 
 UBYTE I2C_Write_Byte(UWORD Reg, char *Data, UBYTE len)
 {
+    if(len>48)return 1;
     char wbuf[50]={(Reg>>8)&0xff, Reg&0xff};
 	for(UBYTE i=0; i<len; i++) {
 		wbuf[i+2] = Data[i];
@@ -267,7 +252,7 @@ UBYTE I2C_Write_Byte(UWORD Reg, char *Data, UBYTE len)
 		printf("wiringPi I2C WARING \r\n");
 	wiringPiI2CWriteReg16(fd, wbuf[0], wbuf[1] | (wbuf[2]<<8));
 #elif  USE_LGPIO_LIB 
-    lgI2cWriteDevice(IIC_Handle, wbuf, len+2);
+    if(len>48||lgI2cWriteDevice(IIC_Handle,wbuf,len+2)<0)return 1;
 #elif USE_GPIOD_LIB
     DEV_HARDWARE_I2C_write(wbuf, len+2);
 #endif
@@ -298,8 +283,8 @@ UBYTE I2C_Read_Byte(UWORD Reg, char *Data, UBYTE len)
 		rbuf[i] = wiringPiI2CRead(fd);
 	}   
 #elif  USE_LGPIO_LIB 
-    I2C_Write_Byte(Reg, 0, 0);
-    lgI2cReadDevice(IIC_Handle, rbuf, len);
+    if(I2C_Write_Byte(Reg,0,0)!=0)return 1;
+    if(lgI2cReadDevice(IIC_Handle,rbuf,len)!=len)return 1;
 #elif USE_GPIOD_LIB
 	I2C_Write_Byte(Reg, 0, 0);
     DEV_HARDWARE_I2C_read(rbuf, len);
@@ -339,4 +324,5 @@ void DEV_ModuleExit(void)
     GPIOD_Unexport_GPIO();
 #endif
 }
+
 

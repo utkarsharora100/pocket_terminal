@@ -83,17 +83,17 @@ static void EPD_2IN13_V4_SendData2(UBYTE *Data, UDOUBLE len)
 function :	Wait until the busy_pin goes LOW
 parameter:
 ******************************************************************************/
+static int busy_failed;
+int EPD_2in13_V4_Failed(void){return busy_failed;}
 void EPD_2in13_V4_ReadBusy(void)
 {
-    Debug("e-Paper busy\r\n");
-	while(1)
-	{	 //=1 BUSY
-		if(DEV_Digital_Read(EPD_BUSY_PIN)==0) 
-			break;
-		DEV_Delay_ms(10);
-	}
-	DEV_Delay_ms(10);
-    Debug("e-Paper busy release\r\n");
+    if(busy_failed)return;
+    for(int i=0;i<1000;i++){
+        if(DEV_Digital_Read(EPD_BUSY_PIN)==0){DEV_Delay_ms(10);return;}
+        DEV_Delay_ms(10);
+    }
+    busy_failed=1;
+    fprintf(stderr,"EPD busy timeout\n");
 }
 
 /******************************************************************************
@@ -431,3 +431,4 @@ void EPD_2in13_V4_Sleep(void)
 	EPD_2in13_V4_SendData(0x01); 
 	DEV_Delay_ms(100);
 }
+
