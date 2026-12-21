@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A private, single-session HTTP bridge for actual local or remote browser rendering."""
-import argparse, base64, hmac, io, json, os, sys, time
+import argparse, base64, errno, hmac, io, json, os, sys, time, signal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from PIL import Image
 from browser_engine import create
@@ -11,7 +11,7 @@ def picture(raw,width,height):
         if (width,height)==(104,64):
             im.thumbnail((width,height));canvas=Image.new("L",(width,height),255)
             canvas.paste(im,((width-im.width)//2,(height-im.height)//2));im=canvas
-        else:im=im.resize((width,height),Image.Resampling.LANCZOS)
+        else:im=im.resize((width,height),getattr(Image,"Resampling",Image).LANCZOS)
         pixels=im.convert("1")
         data=pixels.get_flattened_data() if hasattr(pixels,"get_flattened_data") else pixels.getdata()
         return base64.b64encode(bytes(v for p in data for v in ((255,255) if p else (0,0)))).decode()
@@ -52,7 +52,10 @@ def handler(session,token):
         def do_GET(self):
             if self.path!="/health":self.send_error(404);return
             if not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token):self.send_error(401);return
-            raw=json.dumps({"engine":session.args.engine,"active":session.engine is not None}).encode();self.send_response(200);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
+            raw=json.dumps({"engine":session.args.engine,"active":session.engine is not None}).encode()
+            try:
+                self.send_response(200);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
+            except (BrokenPipeError,ConnectionResetError):pass
         def do_POST(self):
             if self.path not in ("/v1/browser","/shutdown"):self.send_error(404);return
             if not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token):
@@ -68,7 +71,7 @@ def handler(session,token):
             raw=json.dumps(result,ensure_ascii=False).encode()
             self.send_response(status);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(raw)));self.end_headers()
             try:self.wfile.write(raw)
-            except BrokenPipeError:pass
+            except (BrokenPipeError,ConnectionResetError):pass
     return Handler
 def main():
     p=argparse.ArgumentParser();p.add_argument("--engine",choices=["chromium","wpe"],default="chromium")
@@ -77,7 +80,14 @@ def main():
     args=p.parse_args();token=os.environ.get("MOSS_BROWSER_TOKEN","")
     if len(token)<24:sys.exit("Set MOSS_BROWSER_TOKEN to a random secret of at least 24 characters.")
     if args.host not in ("127.0.0.1","localhost"):sys.exit("Bind on loopback; use an SSH tunnel for remote access.")
-    session=Session(args);server=HTTPServer((args.host,args.port),handler(session,token))
+    session=Session(args)
+    try:server=HTTPServer((args.host,args.port),handler(session,token))
+    except OSError as exc:
+        if exc.errno==errno.EADDRINUSE:sys.exit(f"Browser bridge port {args.port} is already in use.")
+        raise
+    # TERM from the operating system should close the engine and its driver.
+    def stop(signum,frame):session.stop=True
+    signal.signal(signal.SIGTERM,stop)
     try:
         print(f"Browser bridge: {args.engine} on {args.host}:{server.server_port}",flush=True);server.timeout=1
         while not session.stop:

@@ -1,15 +1,15 @@
 import json, base64, os, urllib.error
 from common import STATE,config,request
-from local_runtime import browser_token,ensure_browser
+from local_runtime import browser_token,ensure_browser,bridge_url
 from browser_address import normalize_url,remember
 def browse(mode,action,value=""):
     if mode not in ("smart","full"):raise ValueError("Invalid browser mode.")
     if action=="navigate":value=normalize_url(value)
-    url="http://127.0.0.1:9877"
+    url=bridge_url()
     token=browser_token()
     if action=="close":
-        from local_runtime import browser_health
-        if not browser_health():return "Browser already closed."
+        from local_runtime import existing_bridge
+        if not existing_bridge():return "Browser already closed."
     else:ensure_browser()
     try:raw,_,_=request(url.rstrip("/")+"/v1/browser",{"mode":mode,"action":action,"value":value},token=token,timeout=55)
     except urllib.error.HTTPError as error:

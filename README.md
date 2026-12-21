@@ -114,7 +114,11 @@ Playwright. The system Chromium is used, not a separate downloaded Chrome.
 On ARM32, prefer WPE because Playwright support can vary. Do not disable the
 browser sandbox or run Moss as root. In **Settings → Browser**, select Auto,
 WPE or Chromium, then Start to test the actual renderer. Status displays the
-local bridge and dependency state. If startup fails, the last log line is
+local bridge and dependency state. Bridge launches and engine changes are
+serialized; a listening or busy bridge is reused rather than launching a second
+process. Stop the bridge explicitly with `python3 services/main.py browser-setup stop`.
+If another process occupies port 9877, inspect it with `ss -ltnp 'sport = :9877'`
+and stop only the old Moss process. If startup fails, the last log line is
 shown on screen. Inspect the complete log with
 `tail -n 40 ~/.local/share/moss-mayhem/browser.log` (or under MOSS_STATE). The local browser starts it automatically
 on the first request. Use **Browser → Mode** to select Text, Reader or Page.
