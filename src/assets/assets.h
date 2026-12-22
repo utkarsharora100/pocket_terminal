@@ -6,6 +6,8 @@ extern const lv_image_dsc_t moss_radio;
 extern const lv_image_dsc_t moss_capture;
 extern const lv_image_dsc_t moss_archive;
 extern const lv_image_dsc_t moss_toolkit;
+extern const lv_image_dsc_t moss_wifi_audit;
+extern const lv_image_dsc_t moss_bluetooth_audit;
 extern const lv_image_dsc_t moss_gadgets;
 extern const lv_image_dsc_t moss_terminal;
 extern const lv_image_dsc_t moss_sprite;

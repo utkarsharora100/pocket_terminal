@@ -5,6 +5,8 @@ import shutil
 import sys
 
 import capture
+import bluetooth_audit
+import wifi_audit
 import radio_tools
 import bluetooth
 import gadgets
@@ -24,6 +26,7 @@ def main():
     actions = {"setup-status": diagnostics, "devices": gadgets.devices,
                "wifi": wifi.call, "bluetooth": bluetooth.call, "radio": radio.call,
                "radio-tools": radio_tools.call, "capture": capture.call,
+               "wifi-audit": wifi_audit.call, "bt-audit": bluetooth_audit.call,
                "set": set_setting, "get": get_setting}
     if len(sys.argv) < 2 or sys.argv[1] not in actions:
         raise ValueError("Unknown service action.")

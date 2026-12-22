@@ -120,15 +120,23 @@ int main(void){
         ui_open(i);assert(ui_current()==(app_id)i);lv_refr_now(d);
         if(i==APP_RADIO){
             assert(find_button(ui_body(),"Adapter")&&find_button(ui_body(),"Capture")&&find_button(ui_body(),"Archive")&&find_button(ui_body(),"Tools"));
-            const char *sections[]={"Adapter","Capture","Archive","Tools"};
-            const lv_image_dsc_t *art[]={&moss_radio,&moss_capture,&moss_archive,&moss_toolkit};
-            for(int j=0;j<4;j++){
+            const char *sections[]={"Adapter","Capture","Archive","Tools","Wi-Fi audit","BT audit"};
+            const lv_image_dsc_t *art[]={&moss_radio,&moss_capture,&moss_archive,&moss_toolkit,&moss_wifi_audit,&moss_bluetooth_audit};
+            for(int j=0;j<6;j++){
                 lv_obj_t *tile=find_button(ui_body(),sections[j]);
                 assert(lv_obj_get_style_border_width(tile,0)==0);
                 assert(lv_image_get_src(lv_obj_get_child(tile,1))==art[j]);
                 assert(art[j]->header.w==40&&art[j]->header.h==28);
             }
             snapshot("tests/radio_home.pgm");
+            lv_obj_send_event(find_button(ui_body(),"Wi-Fi audit"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+            assert(find_button(ui_body(),"Save baseline")&&find_button(ui_body(),"Frame counts"));
+            snapshot("tests/wifi_audit.pgm");
+            lv_obj_send_event(find_button(ui_body(),"<"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+            lv_obj_send_event(find_button(ui_body(),"BT audit"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+            assert(find_button(ui_body(),"GATT flags")&&find_button(ui_body(),"HCI (8s)"));
+            snapshot("tests/bluetooth_audit.pgm");
+            lv_obj_send_event(find_button(ui_body(),"<"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
             lv_obj_send_event(find_button(ui_body(),"Capture"),LV_EVENT_CLICKED,NULL);
             lv_refr_now(d);snapshot("tests/radio_after_click.pgm");
             assert(find_button(ui_body(),"Configure")&&find_button(ui_body(),"Start")&&find_button(ui_body(),"Stop"));

@@ -6,7 +6,7 @@ import tempfile
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-ICONS = ("radio", "capture", "archive", "toolkit")
+ICONS = ("radio", "capture", "archive", "toolkit", "wifi_audit", "bluetooth_audit")
 
 
 def main():
