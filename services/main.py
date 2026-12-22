@@ -1,18 +1,38 @@
 #!/usr/bin/env python3
-import sys, os
-from common import config, write_json
-import math_ink, math_solver, weather, news, lm_discovery, setup_web
-import ai, gadgets, browser, notes, music, playback, browser_client, local_runtime, youtube_local, music_catalog, wifi, bluetooth
-from configuration import set_setting as settings, get_setting as get
+"""Explicit service registry for device administration and radio inspection."""
+import platform
+import shutil
+import sys
+
+import bluetooth
+import gadgets
+import radio
+import wifi
+from configuration import set_setting, get_setting
+
+
+def diagnostics():
+    lines = [platform.system() + " " + platform.machine(), "Kernel: " + platform.release()]
+    for program in ("iw", "nmcli", "bluetoothctl", "nexutil"):
+        lines.append(program + ": " + ("available" if shutil.which(program) else "not installed"))
+    return "\n".join(lines)
+
+
 def main():
-    actions={"setup-web":setup_web.call,"lm-discover":lm_discovery.discover,"weather-places":weather.places,"weather-forecast":weather.forecast,"news-headlines":news.headlines,"math-recognize":math_ink.recognize,"math-solve":math_solver.solve,"chat":ai.chat,"lm-check":ai.check_models,"setup-status":local_runtime.status,"devices":gadgets.devices,"wifi":wifi.call,"bluetooth":bluetooth.call,"connect":gadgets.connect,"scan":gadgets.scan,"browse":browser.page,"web":browser_client.browse,"soloist":playback.soloist,"soloist-setup":playback.soloist_setup,"browser-setup":local_runtime.setup_browser,"youtube":youtube_local.call,"note-save":notes.save,"notes":notes.list_notes,"recognize":notes.recognize,"music-library":music.library,"music-catalog":music_catalog.catalog,"music-download":music.download,"spotify":music.spotify,"set":settings,"get":get}
-    if len(sys.argv)<2 or sys.argv[1] not in actions: raise ValueError("Unknown service action.")
-    args=sys.argv[2:]
-    if args==["--stdin"]:
-        raw=sys.stdin.buffer.read(16000)
-        args=[v.decode("utf-8") for v in raw.split(b"\0")[:-1]]
+    actions = {"setup-status": diagnostics, "devices": gadgets.devices,
+               "wifi": wifi.call, "bluetooth": bluetooth.call, "radio": radio.call,
+               "set": set_setting, "get": get_setting}
+    if len(sys.argv) < 2 or sys.argv[1] not in actions:
+        raise ValueError("Unknown service action.")
+    args = sys.argv[2:]
+    if args == ["--stdin"]:
+        args = [v.decode("utf-8") for v in sys.stdin.buffer.read(16000).split(b"\0")[:-1]]
     print(actions[sys.argv[1]](*args))
-if __name__=="__main__":
-    try: main()
+
+
+if __name__ == "__main__":
+    try:
+        main()
     except Exception as exc:
-        print("Error: "+str(exc),file=sys.stderr); sys.exit(1)
+        print("Error: " + str(exc), file=sys.stderr)
+        sys.exit(1)

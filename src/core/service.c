@@ -22,9 +22,9 @@ static time_t deadline;
 bool service_busy(void){return child>0;}
 const char *service_path(const char *name){
     static char path[4096];
-    char dir[3500]; const char *state=getenv("MOSS_STATE"),*home=getenv("HOME");
+    char dir[3500]; const char *state=getenv("THORNROOT_STATE"),*home=getenv("HOME");
     if(state&&*state) snprintf(dir,sizeof(dir),"%s",state);
-    else snprintf(dir,sizeof(dir),"%s/.local/share/moss-mayhem",home?home:".");
+    else snprintf(dir,sizeof(dir),"%s/.local/share/thornroot",home?home:".");
     for(char *p=dir+1;*p;p++) if(*p=='/'){*p=0;mkdir(dir,0700);*p='/';}
     mkdir(dir,0700);snprintf(path,sizeof(path),"%s/%s",dir,name);return path;
 }
@@ -41,7 +41,7 @@ bool service_start(service_done done,const char *action,const char *a,const char
     posix_spawn_file_actions_addclose(&fa,p[0]);posix_spawn_file_actions_addclose(&fa,p[1]);
     posix_spawnattr_t attr;posix_spawnattr_init(&attr);
     posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETPGROUP);posix_spawnattr_setpgroup(&attr,0);
-    const char *script=getenv("MOSS_SERVICE");if(!script)script="services/main.py";
+    const char *script=getenv("THORNROOT_SERVICE");if(!script)script="services/main.py";
     char *argv[]={"python3",(char *)script,(char *)action,"--stdin",NULL};
     int error=posix_spawnp(&child,"python3",&fa,&attr,argv,environ);
     posix_spawn_file_actions_destroy(&fa);posix_spawnattr_destroy(&attr);close(p[1]);close(input[1]);

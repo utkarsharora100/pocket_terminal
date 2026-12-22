@@ -2,7 +2,6 @@
 #include "assets.h"
 #include "apps.h"
 #include "process.h"
-#include "account_setup.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -20,7 +19,6 @@ static int last_minute=-1;
 static uint32_t mood_tick;
 static bool mood_pending;
 static bool online;
-static uint32_t onboarding_tick,account_tick;
 static bool has_network(void){
     struct ifaddrs *addrs=NULL;if(getifaddrs(&addrs))return false;bool found=false;
     for(struct ifaddrs *p=addrs;p;p=p->ifa_next)if(p->ifa_addr&&p->ifa_addr->sa_family==AF_INET&&(p->ifa_flags&IFF_UP)&&!(p->ifa_flags&IFF_LOOPBACK)){found=true;break;}
@@ -49,19 +47,14 @@ lv_obj_t *ui_button(lv_obj_t *parent,const char *text,int x,int y,int w,int h,lv
     return o;
 }
 static void go(lv_event_t *e){ui_open((app_id)(intptr_t)lv_event_get_user_data(e));}
-static unsigned home_page;
-static void change_home(lv_event_t *e){(void)e;home_page=1-home_page;ui_open(APP_HOME);}
 static void show_home(void){
-    int start=home_page?APP_SETTINGS:APP_GADGETS;
-    int end=home_page?APP_COUNT:APP_SETTINGS;
-    for(int i=start;i<end;i++){
-        const app_entry *a=entry(i);int j=i-start;
-        lv_obj_t *tile=ui_button(body,"",(j%4)*62+2,(j/4)*50+1,60,48,go,(void*)(intptr_t)i);
+    for(int i=APP_RADIO;i<APP_COUNT;i++){
+        const app_entry *a=entry(i);int j=i-APP_RADIO;
+        lv_obj_t *tile=ui_button(body,"",(j%2)*124+2,(j/2)*50+1,122,48,go,(void*)(intptr_t)i);
         lv_obj_set_style_border_width(tile,0,0);
         lv_obj_t *im=lv_image_create(tile);lv_image_set_src(im,a->icon);lv_obj_align(im,LV_ALIGN_TOP_MID,0,-1);
-        lv_obj_t *label=ui_label(tile,a->name,0,29,58,18);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+        lv_obj_t *label=ui_label(tile,a->name,0,29,120,18);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
     }
-    ui_button(body,home_page?"Back":"More",188,51,60,48,change_home,NULL);
 }
 void ui_status(const char *text){
     lv_obj_set_style_text_font(status,&moss_hand,0);lv_label_set_text(status,text?text:"");
@@ -71,7 +64,7 @@ void ui_status(const char *text){
 void ui_menu_close(void){if(popup){lv_obj_delete(popup);popup=NULL;editor=NULL;on_text=NULL;on_suggest=NULL;suggestion_button=NULL;prompt_title=NULL;suggestion[0]=0;}}
 void ui_open(app_id id){
     ui_menu_close();service_cancel();current=id;output=NULL;lv_obj_clean(body);lv_obj_scroll_to_y(body,0,LV_ANIM_OFF);
-    const app_entry *a=entry(id);lv_label_set_text(heading,a?a->name:"Moss Mayhem");ui_status("");
+    const app_entry *a=entry(id);lv_label_set_text(heading,a?a->name:"Thornroot");ui_status("");
     if(a&&a->open)a->open();else show_home();
 }
 static void menu_settings(lv_event_t *e){(void)e;settings_menu();}
@@ -181,36 +174,20 @@ static void theme_loaded(bool ok,const char *text){if(ok){char value[20];snprint
 void ui_init(void){
     screen=panel(NULL,0,0,250,122);body=panel(screen,0,21,250,101);header=panel(screen,0,0,250,21);
     ui_button(header,"<",0,0,21,20,go,(void*)(intptr_t)APP_HOME);
-    heading=ui_label(header,"Moss Mayhem",23,0,92,20);
+    heading=ui_label(header,"Thornroot",23,0,92,20);
     ui_button(header,"Menu",116,0,39,20,menu,NULL);
     status=ui_label(header,"",157,0,23,20);clock_label=ui_label(header,"--:--",181,0,40,20);
     sprite=lv_image_create(header);lv_image_set_src(sprite,&moss_sprite_idle);lv_obj_set_pos(sprite,228,1);
     ui_set_theme("Forest");lv_screen_load(screen);
-    if(settings_first_run_pending()){
-        settings_first_run();ui_request("setup-web","first-run",NULL,NULL);
-    }else{
-        ui_open(APP_HOME);service_start(theme_loaded,"get","theme",NULL,NULL);
-    }
+    ui_open(APP_HOME);service_start(theme_loaded,"get","theme",NULL,NULL);
 }
 void ui_poll(void){
     service_poll();
-    if(settings_first_run_visible()&&!service_busy()&&lv_tick_elaps(onboarding_tick)>=1000){
-        onboarding_tick=lv_tick_get();
-        if(!settings_first_run_pending()){
-            ui_open(APP_HOME);service_start(theme_loaded,"get","theme",NULL,NULL);
-        }
-    }
-    if(!popup&&!service_busy()&&lv_tick_elaps(account_tick)>=1000){
-        account_tick=lv_tick_get();
-        char url[512];
-        if(account_setup_take(url,sizeof(url)))browser_open_url(url);
-    }
     if(mood_pending&&!service_busy()&&lv_tick_elaps(mood_tick)>700){lv_image_set_src(sprite,&moss_sprite_idle);mood_pending=false;lv_obj_set_style_text_font(status,&lv_font_montserrat_12,0);lv_label_set_text(status,online?LV_SYMBOL_WIFI:"-");}
     time_t now=time(NULL);struct tm tm;
     if(localtime_r(&now,&tm)&&tm.tm_min!=last_minute){
         last_minute=tm.tm_min;online=has_network();if(!mood_pending&&!service_busy()){lv_obj_set_style_text_font(status,&lv_font_montserrat_12,0);lv_label_set_text(status,online?LV_SYMBOL_WIFI:"-");}char timebuf[8];strftime(timebuf,sizeof(timebuf),"%H:%M",&tm);lv_label_set_text(clock_label,timebuf);
     }
     if(terminal_poll()&&current==APP_TERMINAL)ui_output(terminal_text());
-    player_active();alarm_poll();
 }
-void ui_shutdown(void){alarm_shutdown();service_cancel();terminal_close();player_stop();}
+void ui_shutdown(void){service_cancel();terminal_close();}

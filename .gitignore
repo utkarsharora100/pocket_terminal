@@ -1,5 +1,5 @@
 build/
-moss_mayhem
+thornroot
 __pycache__/
 *.pyc
 tests/*.pgm

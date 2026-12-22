@@ -2,7 +2,7 @@
 #define MOSS_UI_H
 #include "lvgl/lvgl.h"
 #include "service.h"
-typedef enum {APP_HOME,APP_GADGETS,APP_MUSIC,APP_CHAT,APP_NOTES,APP_BROWSER,APP_TERMINAL,APP_MATH,APP_SETTINGS,APP_WEATHER,APP_CALENDAR,APP_ALARM,APP_REMINDERS,APP_EMAIL,APP_NEWS,APP_COUNT} app_id;
+typedef enum {APP_HOME,APP_RADIO,APP_GADGETS,APP_TERMINAL,APP_SETTINGS,APP_COUNT} app_id;
 typedef struct {app_id id;const char *name;const lv_image_dsc_t *icon;void (*open)(void);void (*menu)(void);} app_entry;
 typedef void (*text_done)(const char *);
 typedef const char *(*text_suggest)(const char *);

@@ -28,6 +28,7 @@ names=["gadgets","music","chat","notes","browser","terminal","sprite"]
 c=['#include "assets.h"']
 with tempfile.TemporaryDirectory() as td:
     for name,g in zip(names,groups+[mascot]):
+        if name not in ("gadgets","terminal","sprite"):continue
         g.attrib.pop("transform",None)
         view="-17 -24 43 40" if name!="sprite" else "-14 -12 26 24"
         g.set("fill","none");g.set("stroke","black");g.set("stroke-width","1.4");g.set("stroke-linejoin","round");g.set("stroke-linecap","round")
@@ -40,4 +41,3 @@ with tempfile.TemporaryDirectory() as td:
         data=[v for pixel in img.getdata() for v in ([255,255] if pixel>=150 else [0,0])]
         c+=['static const uint8_t '+name+'_data[]={'+fmt(data)+'};',f'const lv_image_dsc_t moss_{name}={{.header={{.magic=LV_IMAGE_HEADER_MAGIC,.cf=LV_COLOR_FORMAT_RGB565,.w={w},.h={h},.stride={w*2}}},.data_size=sizeof({name}_data),.data={name}_data}};']
 (out/"icons.c").write_text("\n".join(c)+"\n")
-(out/"assets.h").write_text('#ifndef MOSS_ASSETS_H\n#define MOSS_ASSETS_H\n#include "lvgl/lvgl.h"\nLV_FONT_DECLARE(moss_hand);\n'+"\n".join("extern const lv_image_dsc_t moss_"+n+";" for n in names)+"\n#endif\n")

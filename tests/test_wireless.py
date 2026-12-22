@@ -53,8 +53,3 @@ class WirelessTests(unittest.TestCase):
             bluetooth.call("visible")
             self.assertEqual(bt.call_args_list[0].args,("discoverable-timeout","120"))
         with self.assertRaises(ValueError):bluetooth.call("remove","invalid")
-    def test_bridge_failure_log(self):
-        import local_runtime
-        with tempfile.TemporaryDirectory() as temp,patch.object(local_runtime,"STATE",pathlib.Path(temp)):
-            (pathlib.Path(temp)/"browser.log").write_text("Traceback:\nModuleNotFoundError: No module named 'PIL'\n")
-            self.assertIn("No module named 'PIL'",local_runtime.browser_failure("Bridge exited"))
