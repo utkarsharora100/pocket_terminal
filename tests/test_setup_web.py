@@ -68,9 +68,10 @@ class SetupWebTest(unittest.TestCase):
                         self.assertFalse(session.cookie)
                     finally:plain.close()
                     self.assertIn("background",request("/static/setup.css"))
-                    with self.assertRaises(urllib.error.HTTPError):request("/settings")
+                    self.assertIn("Pairing code",request("/settings"))
                     with self.assertRaises(urllib.error.HTTPError):request("/",headers={"Host":"evil.example"})
-                    with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"12345678"})
+                    self.assertIn("Pairing code",request("/pair",{"code":"12345678"},False))
+                    self.assertFalse(session.cookie)
                     with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"12345678","pair_nonce":nonce},headers={"Origin":"https://evil.example"})
                     with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"12345678","pair_nonce":nonce},headers={"Origin":"null","Sec-Fetch-Site":"cross-site"})
                     self.assertEqual(session.attempts,0)
@@ -85,7 +86,7 @@ class SetupWebTest(unittest.TestCase):
                     self.assertTrue(next(iter(cookies)).secure)
                     self.assertEqual(next(iter(cookies)).name, "__Host-MossSetupTLS")
                     self.assertLessEqual(next(iter(cookies)).expires, time.time()+600)
-                    with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":"bad","theme":"Rain"},False)
+                    self.assertIn("Welcome to Moss",request("/save",{"csrf":"bad","theme":"Rain"},False))
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"Rain"},headers={"Origin":"https://evil.example"})
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"invalid"})
                     self.assertFalse((path/"settings.json").exists())
@@ -181,23 +182,22 @@ class SetupWebTest(unittest.TestCase):
                     previous=opener
                     new_cookies=http.cookiejar.CookieJar()
                     opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(new_cookies))
-                    with self.assertRaises(urllib.error.HTTPError):get("/settings")
+                    self.assertIn("Pairing code",get("/settings"))
                     page=get("/")
                     nonce=re.search(r'name="pair_nonce" value="([^"]+)"',page).group(1)
                     with self.assertRaises(urllib.error.HTTPError):post("/pair",{"code":"bad","pair_nonce":nonce})
                     self.assertEqual(session.cookie,original)
-                    self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":nonce}))
+                    self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":"old-nonce"}))
                     self.assertNotEqual(session.cookie,original)
                     self.assertEqual(next(iter(new_cookies)).name,"MossSetupLAN")
                     self.assertFalse(next(iter(new_cookies)).secure)
-                    with self.assertRaises(urllib.error.HTTPError) as stale:
-                        get("/settings",previous)
-                    self.assertIn("Max-Age=0",stale.exception.headers.get("Set-Cookie"))
+                    self.assertEqual(next(iter(new_cookies)).get_nonstandard_attr("SameSite"),"Lax")
+                    self.assertIn("Pairing code",get("/settings",previous))
                     self.assertEqual(len(cookies),0)
                     self.assertEqual(len(new_cookies),1)
                     # Stale forms must not replace a working session cookie.
-                    with self.assertRaises(urllib.error.HTTPError):
-                        post("/save",{"csrf":"old","section":"device","theme":"Rain"})
+                    self.assertIn("Welcome to Moss",post("/save",{"csrf":"old","section":"device","theme":"Rain"}))
+                    self.assertFalse((pathlib.Path(temp)/"settings.json").exists())
                     self.assertEqual(len(new_cookies),1)
                     for section in ("overview","accounts","ai","device","local","developer","diagnostics"):
                         page=get("/settings/"+section)
@@ -244,11 +244,24 @@ class SetupWebTest(unittest.TestCase):
                 path_specified=True,secure=True,expires=None,discard=True,
                 comment=None,comment_url=None,rest={"HttpOnly":None}))
             opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-            for code in ("12345678","05344095"):
+            for code in ("12345678","01234567"):
                 session=PairingSession(code=code)
                 with SetupServer(target,0,None,session,"lan") as server:
                     worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
                     try:
+                        # An old tab submitted after restart gets an actual 303
+                        # and a new form, not an error or an authentication bypass.
+                        connection=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
+                        try:
+                            connection.request("POST","/pair",urlencode({"code":code,"pair_nonce":"old-nonce"}),{"Content-Type":"application/x-www-form-urlencoded"})
+                            response=connection.getresponse()
+                            self.assertEqual(response.status,303)
+                            self.assertEqual(response.getheader("Location"),"/")
+                            self.assertIn("Max-Age=0",response.getheader("Set-Cookie"))
+                            response.read()
+                        finally:connection.close()
+                        self.assertEqual(session.attempts,0)
+                        self.assertFalse(session.cookie)
                         # No cookie from a former server should survive the pairing page.
                         with opener.open(server.origin,timeout=5) as r:page=r.read().decode()
                         self.assertEqual([c.name for c in jar],["MossSetup"])
@@ -259,6 +272,12 @@ class SetupWebTest(unittest.TestCase):
                         current=next(c for c in jar if c.name=="MossSetupLAN")
                         self.assertEqual(current.value,session.cookie)
                         self.assertNotEqual(current.value,code)
+                        # A browser that refuses cookies stops at a clear
+                        # diagnostic rather than silently looping to pairing.
+                        no_cookies=urllib.request.build_opener()
+                        with self.assertRaises(urllib.error.HTTPError) as blocked:
+                            no_cookies.open(server.origin+"/settings?paired=1",timeout=5)
+                        self.assertIn("Browser did not retain",blocked.exception.read().decode())
                     finally:
                         server.shutdown();worker.join()
 

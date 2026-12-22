@@ -2,6 +2,7 @@
 import ipaddress
 import ssl
 import socket
+import sys
 import threading
 from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -139,7 +140,10 @@ class Handler(BaseHTTPRequestHandler):
     def cookie_header(self, token=""):
         secure = "; Secure" if self.server.context is not None else ""
         age = self.server.session.remaining_seconds() if token else 0
-        return ("Set-Cookie", f"{self.server.cookie_name}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{secure}")
+        # Lax permits a top-level navigation from another site while still
+        # excluding cross-site POSTs and subresources. Origin and CSRF checks
+        # protect all state-changing requests independently.
+        return ("Set-Cookie", f"{self.server.cookie_name}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{secure}")
 
     def pairing_reply(self, status=200, message=""):
         # Clear only the transport's session cookie, not provider cookies.
@@ -149,6 +153,14 @@ class Handler(BaseHTTPRequestHandler):
     def reject(self, status=403, message="Open the setup address shown on Moss and pair again."):
         self.reply(status, views.result("Setup request rejected", message),
                    headers=(self.cookie_header(),) if status == 410 else ())
+
+    def pairing_event(self, event):
+        # Log only fixed event names, never codes, tokens, or request fields.
+        print("Setup pairing: " + event, file=sys.stderr, flush=True)
+
+    def same_origin(self):
+        expected = self.server.scheme + "://" + self.headers.get("Host", "").lower()
+        return self.headers.get("Origin", "").lower() == expected
 
     def validate_post_origin(self):
         # Explicit foreign origins are never accepted. Opaque or missing
@@ -175,13 +187,19 @@ class Handler(BaseHTTPRequestHandler):
             if authorized:
                 return self.redirect("/settings")
             return self.pairing_reply()
-        if self.path == "/settings" or self.path.startswith("/settings/"):
-            section = "overview" if self.path == "/settings" else self.path[len("/settings/"):]
+        confirmed = self.path == "/settings?paired=1"
+        if self.path == "/settings" or confirmed or self.path.startswith("/settings/"):
+            section = "overview" if self.path == "/settings" or confirmed else self.path[len("/settings/"):]
             if section not in views.SECTIONS:
                 return self.reject(404, "Unknown settings page.")
             if authorized:
+                if confirmed:
+                    self.pairing_event("dashboard authenticated")
                 return self.reply(200, views.settings(self.server.session.csrf, sensitive=self.server.sensitive, section=section))
-            return self.pairing_reply(403, "Your pairing session is no longer valid. Enter the current code to reconnect.")
+            if confirmed:
+                self.pairing_event("issued session cookie not returned or no longer valid")
+                return self.reply(403, views.cookie_required(), headers=(self.cookie_header(),))
+            return self.redirect("/", (self.cookie_header(),))
         return self.reject(404, "This page does not exist. Open the setup address shown on Moss.")
 
     def read_form(self):
@@ -200,6 +218,8 @@ class Handler(BaseHTTPRequestHandler):
         if session.done:
             return self.reject(410, "Setup expired. Restart the website on Moss.")
         if not self.validate_post_origin():
+            if self.path == "/pair":
+                self.pairing_event("cross-origin request rejected")
             return self.reject(message="Cross-site request blocked. Open the setup address directly in this browser.")
         try:
             form = self.read_form()
@@ -208,23 +228,29 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/pair":
             if session.authorized(self.cookie()):
                 return self.redirect("/settings")
-            if not session.valid_pair_nonce(form.get("pair_nonce", "")):
-                return self.pairing_reply(403, "This form is stale. Enter the current code using this refreshed form.")
+            # A same-origin POST is already protected against cross-site
+            # form submission. Permit the current code from an older tab;
+            # opaque/missing Origin still requires the current nonce.
+            if not session.valid_pair_nonce(form.get("pair_nonce", "")) and not self.same_origin():
+                self.pairing_event("old form without matching origin; new form requested")
+                return self.redirect("/", (self.cookie_header(),))
             token = session.pair(form.get("code", "").strip())
             if token:
-                return self.redirect("/settings", (self.cookie_header(token),))
+                self.pairing_event("code accepted; session cookie issued")
+                return self.redirect("/settings?paired=1", (self.cookie_header(token),))
             if session.saving:
                 message = "A save is in progress. Wait a moment and retry."
             elif session.done:
                 message = "Too many incorrect attempts. Press Retry on Moss for a new code."
             else:
                 message = f"Incorrect pairing code. {5-session.attempts} attempts left."
+                self.pairing_event("incorrect code")
             return self.pairing_reply(403, message)
         csrf = form.get("csrf", "")
         if not session.authorized(self.cookie()):
-            return self.pairing_reply(403, "Your pairing session is no longer valid. Enter the current code to reconnect.")
+            return self.redirect("/", (self.cookie_header(),))
         if not session.authorized(self.cookie(), csrf):
-            return self.reject(message="Form expired. Reload the settings page before trying again.")
+            return self.redirect("/settings")
         if self.path == "/launch":
             try:
                 message = providers.request_open(form.get("provider",""))

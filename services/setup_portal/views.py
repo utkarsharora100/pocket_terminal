@@ -29,6 +29,10 @@ def notice(message="",error=False):
     return f'<p class="notice{" error" if error else ""}" role="status">{text(message)}</p>' if message else ""
 def pairing(pair_nonce,message=""):
     return page(render("pair",pair_nonce=text(pair_nonce),message=notice(message,True)),"Pairing required")
+def cookie_required():
+    return page('<section class="pair card"><h1>Browser did not retain the pairing session</h1>'
+                '<p>Check that cookies are allowed for the setup address and that you are using the same HTTP address shown on Moss.</p>'
+                '<a class="primary-link" href="/">Reconnect</a></section>', "Pairing required")
 def result(title,message):
     return page(f'<section class="pair card"><h1>{text(title)}</h1><p>{text(message)}</p></section>')
 def select(key,value):
