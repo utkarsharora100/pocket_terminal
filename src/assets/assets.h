@@ -3,6 +3,9 @@
 #include "lvgl/lvgl.h"
 LV_FONT_DECLARE(moss_hand);
 extern const lv_image_dsc_t moss_radio;
+extern const lv_image_dsc_t moss_capture;
+extern const lv_image_dsc_t moss_archive;
+extern const lv_image_dsc_t moss_toolkit;
 extern const lv_image_dsc_t moss_gadgets;
 extern const lv_image_dsc_t moss_terminal;
 extern const lv_image_dsc_t moss_sprite;

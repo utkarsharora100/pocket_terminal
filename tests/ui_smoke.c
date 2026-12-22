@@ -120,6 +120,14 @@ int main(void){
         ui_open(i);assert(ui_current()==(app_id)i);lv_refr_now(d);
         if(i==APP_RADIO){
             assert(find_button(ui_body(),"Adapter")&&find_button(ui_body(),"Capture")&&find_button(ui_body(),"Archive")&&find_button(ui_body(),"Tools"));
+            const char *sections[]={"Adapter","Capture","Archive","Tools"};
+            const lv_image_dsc_t *art[]={&moss_radio,&moss_capture,&moss_archive,&moss_toolkit};
+            for(int j=0;j<4;j++){
+                lv_obj_t *tile=find_button(ui_body(),sections[j]);
+                assert(lv_obj_get_style_border_width(tile,0)==0);
+                assert(lv_image_get_src(lv_obj_get_child(tile,1))==art[j]);
+                assert(art[j]->header.w==40&&art[j]->header.h==28);
+            }
             snapshot("tests/radio_home.pgm");
             lv_obj_send_event(find_button(ui_body(),"Capture"),LV_EVENT_CLICKED,NULL);
             lv_refr_now(d);snapshot("tests/radio_after_click.pgm");

@@ -28,30 +28,9 @@ static void head(const char *title,radio_page destination){
 static void grid(const char *name,int c,int r,lv_event_cb_t cb,void *data){
     button(name,2+124*c,27+24*r,122,23,cb,data);
 }
-/* Black linework on white. Branching radio traces are drawn in native LVGL. */
-static const lv_point_precise_t adapter_art[]={{0,9},{7,9},{12,1},{17,9},{26,9}};
-static const lv_point_precise_t adapter_root[]={{12,1},{12,11},{6,14},{2,14}};
-static const lv_point_precise_t capture_art[]={{0,6},{5,6},{8,0},{12,13},{16,3},{20,6},{26,6}};
-static const lv_point_precise_t archive_art[]={{0,4},{10,4},{13,0},{26,0},{26,13},{0,13},{0,4}};
-static const lv_point_precise_t archive_root[]={{5,9},{9,9},{12,5},{18,5}};
-static const lv_point_precise_t tools_art[]={{0,12},{7,12},{12,5},{20,5},{25,0}};
-static const lv_point_precise_t tools_root[]={{12,5},{15,13},{23,13}};
-static void ink(lv_obj_t *tile,const lv_point_precise_t *points,uint32_t count,int x,int y){
-    lv_obj_t *line=lv_line_create(tile);lv_line_set_points(line,points,count);
-    lv_obj_set_pos(line,x,y);lv_obj_set_style_line_color(line,lv_color_black(),0);
-    lv_obj_set_style_line_width(line,1,0);lv_obj_remove_flag(line,LV_OBJ_FLAG_CLICKABLE);
-}
-static void tile(const char *name,const char *detail,int c,int r,radio_page destination){
-    lv_obj_t *tile=ui_button(ui_body(),"",2+c*124,2+r*49,122,47,nav,(void*)(intptr_t)destination);
-    lv_obj_set_style_radius(tile,2,0);
-    lv_obj_t *label=ui_label(tile,name,7,2,107,20);
-    lv_obj_set_style_text_font(label,&moss_hand,0);
-    lv_obj_t *sub=ui_label(tile,detail,7,25,108,17);
-    lv_obj_set_style_text_font(sub,&lv_font_montserrat_12,0);
-    if(destination==ADAPTER){ink(tile,adapter_art,5,89,5);ink(tile,adapter_root,4,89,5);}
-    else if(destination==CAPTURE)ink(tile,capture_art,7,89,5);
-    else if(destination==ARCHIVE){ink(tile,archive_art,7,89,5);ink(tile,archive_root,4,89,5);}
-    else {ink(tile,tools_art,5,89,5);ink(tile,tools_root,3,89,5);}
+/* Use exactly the same illustrated, borderless tile as the Moss launcher. */
+static void tile(const char *name,const lv_image_dsc_t *art,int c,int r,radio_page destination){
+    ui_icon_tile(ui_body(),name,art,2+c*124,1+r*50,122,48,nav,(void*)(intptr_t)destination);
 }
 static void result(bool ok,const char *text){
     ui_status(ok?"OK":"!");
@@ -125,8 +104,8 @@ static void render(radio_page next){
     page=next;reset_body();
     switch(page){
     case HOME:
-        tile("Adapter","Monitor mode",0,0,ADAPTER);tile("Capture","Lab traffic",1,0,CAPTURE);
-        tile("Archive","Read packets",0,1,ARCHIVE);tile("Tools","Drivers / modes",1,1,TOOLS);break;
+        tile("Adapter",&moss_radio,0,0,ADAPTER);tile("Capture",&moss_capture,1,0,CAPTURE);
+        tile("Archive",&moss_archive,0,1,ARCHIVE);tile("Tools",&moss_toolkit,1,1,TOOLS);break;
     case ADAPTER:
         head("Adapter control",HOME);
         grid("Interfaces",0,0,run,(void*)&interfaces);grid("Pick adapter",1,0,pick,NULL);

@@ -38,7 +38,7 @@ The tests cover the four-app navigation, keyboard geometry, network controls, se
 
 ## Radio workbench
 
-The four screens use actual installed tools, not simulated output.
+The four screens use actual installed tools, not simulated output. The radio launcher shares Moss Mayhem’s original borderless illustrated tiles, Patrick Hand font, monochrome palette, and animated woodland sprite. Its new icons are original SVG line art (radio sprout, firefly jar, leaf journal and seed toolbox); regenerate the compiled icons with `python3 tools/generate_radio_icons.py` on a development PC with Pillow and Inkscape. Neither tool is a runtime requirement.
 
 - Adapter → Interfaces / Pick adapter: choose an actual wireless interface. Monitor ON/OFF invokes `airmon-ng` on the selected idle radio after explicit confirmation. Refresh the adapter list after enabling monitor mode, and select the resulting monitor interface.
 - Capture → Configure: choose an interface, enter your authorized lab AP's BSSID and channel, choose 15, 30, or 60 seconds, and choose Survey CSV (Airodump-ng) or PCAP (tcpdump). Review the settings, then Start and confirm. Status shows approximate remaining time, capture size or AP statistics; Stop requests early termination.

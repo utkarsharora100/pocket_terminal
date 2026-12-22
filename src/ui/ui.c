@@ -46,14 +46,21 @@ lv_obj_t *ui_button(lv_obj_t *parent,const char *text,int x,int y,int w,int h,lv
     if(cb)lv_obj_add_event_cb(o,cb,LV_EVENT_CLICKED,data);
     return o;
 }
+/* Moss Mayhem's borderless illustrated launcher tile, shared by submenus. */
+lv_obj_t *ui_icon_tile(lv_obj_t *parent,const char *name,const lv_image_dsc_t *image,int x,int y,int w,int h,lv_event_cb_t cb,void *data){
+    lv_obj_t *tile=ui_button(parent,"",x,y,w,h,cb,data);
+    lv_obj_set_style_border_width(tile,0,0);
+    lv_obj_t *im=lv_image_create(tile);lv_image_set_src(im,image);lv_obj_align(im,LV_ALIGN_TOP_MID,0,0);
+    lv_obj_remove_flag(im,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *label=ui_label(tile,name,1,29,w-2,18);
+    lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+    return tile;
+}
 static void go(lv_event_t *e){ui_open((app_id)(intptr_t)lv_event_get_user_data(e));}
 static void show_home(void){
     for(int i=APP_RADIO;i<APP_COUNT;i++){
         const app_entry *a=entry(i);int j=i-APP_RADIO;
-        lv_obj_t *tile=ui_button(body,"",(j%2)*124+2,(j/2)*50+1,122,48,go,(void*)(intptr_t)i);
-        lv_obj_set_style_border_width(tile,0,0);
-        lv_obj_t *im=lv_image_create(tile);lv_image_set_src(im,a->icon);lv_obj_align(im,LV_ALIGN_TOP_MID,0,-1);
-        lv_obj_t *label=ui_label(tile,a->name,0,29,120,18);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+        ui_icon_tile(body,a->name,a->icon,(j%2)*124+2,(j/2)*50+1,122,48,go,(void*)(intptr_t)i);
     }
 }
 void ui_status(const char *text){
