@@ -42,7 +42,7 @@ def status():
             if state.get("mode") == "lan":
                 return "Open on PC (10 min):\n"+state["url"]+"\nCode: "+state["code"]+"\nTrusted LAN only; no credentials."
             if state.get("mode") == "tunnel":
-                return ("SSH tunnel setup (10 min):\n"+state["url"]+
+                return ("SSH tunnel setup ("+str(max(1, int((state["expires"]-time.time()+59)//60)))+" min left):\n"+state["url"]+
                         "\nCode: "+state["code"]+"\nRequires SSH port forwarding to Pi port 8444.")
             return ("Open on PC (10 min):\n"+state["url"]+
                     "\nCode: "+state["code"]+
@@ -72,10 +72,17 @@ def serve(mode="lan"):
                 port = PORT
             session = PairingSession(TTL)
             with SetupServer(target, port, context, session, mode) as server:
-                common.write_json(STATUS, {"url":server.origin, "code":session.code, "fingerprint":fingerprint, "mode":mode,
-                    "hostname_url":f"{server.scheme}://{target.hostname}:{port}" if target.hostname else "", "expires":time.time()+TTL})
+                state = {"url":server.origin, "code":session.code, "fingerprint":fingerprint, "mode":mode,
+                    "hostname_url":f"{server.scheme}://{target.hostname}:{port}" if target.hostname else "", "expires":time.time()+TTL}
+                common.write_json(STATUS, state)
+                published_expiry=session.expires
                 while not session.done and not (common.STATE/STOP).exists():
                     server.handle_request()
+                    with session.lock:
+                        if session.expires != published_expiry:
+                            published_expiry=session.expires
+                            state["expires"]=time.time()+max(0, published_expiry-time.monotonic())
+                            common.write_json(STATUS,state)
                 session.closed = True
         except ValueError as exc:
             common.write_json(RESULT, {"message":str(exc)})

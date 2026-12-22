@@ -21,7 +21,7 @@ import common
 import configuration
 from setup_portal import network, tls, onboarding, lifecycle
 from setup_portal.server import SetupServer
-from setup_portal.session import PairingSession
+from setup_portal.session import PairingSession, REMOTE_SETUP_SECONDS
 
 
 @unittest.skipUnless(shutil.which("openssl"),"openssl not installed")
@@ -148,7 +148,16 @@ class SetupWebTest(unittest.TestCase):
                     with opener.open(server.origin+"/settings/accounts",timeout=5) as response:
                         self.assertIn("Sign in from PC",response.read().decode())
                     with patch("setup_portal.remote_login.execute",side_effect=[{"ready":True},{"password":"test-only","url":"http://127.0.0.1:6080/vnc.html"},{"ready":False}]) as remote:
+                        original_expiry=session.expires
+                        original_cookie=next(iter(cookies)).value
                         page=post("/remote-open",{"csrf":session.csrf,"provider":"spotify"})
+                        self.assertGreater(session.expires,original_expiry)
+                        self.assertGreater(session.remaining_seconds(),REMOTE_SETUP_SECONDS-5)
+                        self.assertEqual(next(iter(cookies)).value,original_cookie)
+                        self.assertGreater(next(iter(cookies)).expires,time.time()+REMOTE_SETUP_SECONDS-5)
+                        session.pair_expires=time.monotonic()-1
+                        self.assertIsNone(session.pair("12345678"))
+                        self.assertFalse(session.done)
                         self.assertIn("Open live desktop",page)
                         self.assertIn("test-only",page)
                         self.assertIn("http://127.0.0.1:6080/vnc.html",page)

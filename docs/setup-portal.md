@@ -55,7 +55,9 @@ private runtime directory and removed on shutdown. The setup portal never
 receives provider passwords, input events or screenshots. The Pi's e-paper
 browser is locked while the human controls the desktop. Done closes the
 VNC transport and leaves Chromium running; the transport also expires after
-ten minutes or when setup closes. Provider browser version, codecs, DRM
+30 minutes or when setup closes. Starting remote login extends the authenticated
+SSH setup session and its cookie to at least 35 minutes, while the original
+pairing code still expires after ten minutes. Provider browser version, codecs, DRM
 and device support are not guaranteed.
 
 Encrypted setup is available explicitly on HTTPS port 8443 with a Secure

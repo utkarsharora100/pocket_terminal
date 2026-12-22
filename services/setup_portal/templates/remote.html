@@ -5,7 +5,7 @@
 <label for="vnc-password">Temporary desktop password</label>
 <input id="vnc-password" value="$password" readonly spellcheck="false" autocomplete="off">
 <p>Enter this password in noVNC when prompted. It protects only the temporary desktop, not your provider account.</p>
-<p>Leave the SSH connection open. When you're signed in, close the desktop tab and select Done. The same browser remains on Moss.</p>
+<p>You have 30 minutes to sign in. Leave the SSH connection open. When you're signed in, close the desktop tab and select Done. The same browser remains on Moss.</p>
 <form method="post" action="/remote-end">
 <input type="hidden" name="csrf" value="$csrf">
 <button>Done — return control to Moss</button>

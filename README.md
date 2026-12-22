@@ -126,7 +126,8 @@ The account cards open Spotify, YouTube Music, Gmail, Calendar or Tasks on the
 Pi's own browser. In SSH tunnel setup choose **Sign in from PC** and open
 the noVNC desktop. Use normal Chromium controls, including popup windows
 and the keyboard. Enter the temporary VNC password and sign in to the
-provider normally. Choose Done to return control to Moss.
+provider normally. Starting remote login grants 30 minutes for the desktop and
+at least 35 minutes for the paired portal. Choose Done to return control to Moss.
 No account cookies are copied from the PC, and no separate PC backend is
 needed. Provider login (including popup, CAPTCHA and passkey requirements)
 and browser playback remain subject to provider and browser support.

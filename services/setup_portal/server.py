@@ -215,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             if authorized:
                 return self.redirect("/settings")
-            return self.pairing_reply()
+            return self.pairing_reply(message="Pairing window ended. Restart setup to pair a new browser." if self.server.session.pairing_expired else "")
         confirmed = self.path == "/settings?paired=1"
         if self.path == "/settings" or confirmed or self.path.startswith("/settings/"):
             section = "overview" if self.path == "/settings" or confirmed else self.path[len("/settings/"):]
@@ -260,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
             # A same-origin POST is already protected against cross-site
             # form submission. Permit the current code from an older tab;
             # opaque/missing Origin still requires the current nonce.
+            if session.pairing_expired:
+                return self.pairing_reply(403,"Pairing window ended. Restart setup to pair a new browser.")
             if not session.valid_pair_nonce(form.get("pair_nonce", "")) and not self.same_origin():
                 self.pairing_event("old form without matching origin; new form requested")
                 return self.redirect("/", (self.cookie_header(),))
@@ -268,7 +270,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.close_remote()
                 self.pairing_event("code accepted; session cookie issued")
                 return self.redirect("/settings?paired=1", (self.cookie_header(token),))
-            if session.saving:
+            if session.pairing_expired:
+                message = "Pairing window ended. Restart setup to pair a new browser."
+            elif session.saving:
                 message = "A save is in progress. Wait a moment and retry."
             elif session.done:
                 message = "Too many incorrect attempts. Press Retry on Moss for a new code."
@@ -291,14 +295,15 @@ class Handler(BaseHTTPRequestHandler):
                     provider = form.get("provider","")
                     if provider not in providers.ACCOUNTS:
                         return self.reject(400, "Unknown account.")
+                    session.extend_remote()
                     remote_login.execute(csrf,"remote_open",provider)
                     self.server.remote_owner=csrf
-                    return self.redirect("/remote")
+                    return self.redirect("/remote",(self.cookie_header(session.cookie),))
                 remote_login.execute(csrf,"remote_end")
                 self.server.remote_owner=""
                 return self.redirect("/settings/accounts")
             except (RuntimeError, ValueError, OSError):
-                return self.reply(503,views.settings(csrf,message="Could not open or close the graphical Pi browser. Check browser.log and install the browser components.",error=True,sensitive=True,section="accounts",remote_available=True))
+                return self.reply(503,views.settings(csrf,message="Could not open or close the graphical Pi browser. Check browser.log and install the browser components.",error=True,sensitive=True,section="accounts",remote_available=True),headers=(self.cookie_header(session.cookie),))
             finally:
                 session.release_save(False)
         if self.path == "/launch":

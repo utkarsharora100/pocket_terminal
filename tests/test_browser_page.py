@@ -101,6 +101,10 @@ class PageTest(unittest.TestCase):
         with patch("browser_remote.DesktopRemote") as transport:
             transport.return_value.info.return_value={"password":"test-only","url":"http://127.0.0.1:6080/vnc.html"}
             self.assertTrue(execute("remote_open","spotify")["ready"])
+            from browser_remote import LEASE_SECONDS
+            import time
+            self.assertGreater(s.remote.deadline-time.monotonic(),LEASE_SECONDS-5)
+            self.assertEqual(LEASE_SECONDS,1800)
             engine.navigate.assert_called_once_with("https://open.spotify.com/")
             engine.set_viewport.assert_not_called()
             with self.assertRaises(RuntimeError):s.execute({"action":"view"})

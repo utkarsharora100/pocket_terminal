@@ -5,7 +5,9 @@ import time
 from desktop_remote import DesktopRemote
 from setup_portal.providers import ACCOUNTS
 
-LEASE_SECONDS = 600
+from setup_portal.session import REMOTE_LOGIN_SECONDS
+
+LEASE_SECONDS = REMOTE_LOGIN_SECONDS
 
 
 class RemoteControl:
@@ -17,6 +19,7 @@ class RemoteControl:
 
     def expire(self):
         if self.owner and time.monotonic() >= self.deadline:
+            print("Remote desktop lease expired.",flush=True)
             self.release()
 
     def release(self):
@@ -46,9 +49,10 @@ class RemoteControl:
                 raise RuntimeError("Restart Moss to use graphical Chromium.")
             try:
                 self.owner = owner
-                self.deadline = time.monotonic() + LEASE_SECONDS
                 engine.navigate(ACCOUNTS[provider].url)
                 self.transport = DesktopRemote(engine)
+                self.deadline = time.monotonic() + LEASE_SECONDS
+                print("Remote desktop ready (30 minute lease).",flush=True)
                 self.browser.keep_alive = True
             except Exception:
                 self.release()
