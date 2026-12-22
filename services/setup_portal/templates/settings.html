@@ -1,0 +1,32 @@
+<div class="workspace">
+<aside class="sidebar"><h2>Settings</h2><nav><a href="#connection">AI connection</a><a href="#appearance">Device preferences</a><a href="#music">Legacy music</a><a href="#diagnostics">Diagnostics</a></nav></aside>
+<div class="content">
+<h1>Configure Moss</h1>
+<p>Changes apply to the Raspberry Pi, not this computer.</p>
+$message
+<form method="post" action="/save">
+<input type="hidden" name="csrf" value="$csrf">
+<section class="card" id="connection">
+<h2>AI connection</h2><p>Use the LAN address shown in LM Studio on your computer.</p>
+<label for="endpoint">LM Studio URL</label>
+<input id="endpoint" name="endpoint" type="text" placeholder="http://192.168.1.10:1234/v1" value="$endpoint" maxlength="300">
+<label for="model">Model ID</label>
+<input id="model" name="model" value="$model" placeholder="Automatic model selection" maxlength="200">
+$lm_token
+<p class="hint">An HTTP model endpoint does not encrypt prompts or tokens. Use a trusted network or HTTPS.</p>
+<button class="secondary" formaction="/check">Test AI connection</button>
+</section>
+<section class="card" id="appearance"><h2>Device preferences</h2>
+<div class="columns"><div><label for="theme">Theme</label>$theme</div><div><label for="ocr">Handwriting OCR</label>$ocr</div><div><label for="browser_engine">Browser</label>$browser_engine</div></div>
+</section>
+<details class="card" id="music"><summary>Optional legacy music credentials</summary>
+<p>Not required for the official Spotify or YouTube Music websites. The Soloist receiver is separate; Spotify access tokens expire.</p>
+$soloist_key
+$spotify_token
+$youtube_key
+</details>
+<section class="card" id="diagnostics"><h2>Device diagnostics</h2><ul class="diagnostics">$diagnostics</ul></section>
+<div class="actions"><p>Blank credential fields keep saved values. Changes are applied as one configuration. Restart Moss to update appearance.</p><button>Save and close setup</button></div>
+</form>
+</div>
+</div>

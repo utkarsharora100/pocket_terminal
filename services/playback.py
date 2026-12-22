@@ -28,7 +28,8 @@ def soloist(action, value=""):
     return body or "Soloist accepted "+action+"."
 
 def soloist_setup(action,value=""):
-    from common import STATE, read_json, write_json
+    from common import STATE
+    from configuration import credential, remove_if_unchanged
     exe=os.environ.get("MOSS_SOLOIST") or shutil.which("soloist")
     if not exe:raise RuntimeError("Download Soloist for your Pi from Spotify's official downloads page.")
     if action=="key":
@@ -39,10 +40,10 @@ def soloist_setup(action,value=""):
     if action=="start":
         try:return soloist("status")
         except RuntimeError:pass
-        stored=read_json("connection-secrets.json",{})
-        if stored.get("soloist_key"):
-            soloist_setup("key",stored["soloist_key"])
-            stored.pop("soloist_key");write_json("connection-secrets.json",stored)
+        key=credential("soloist_key")
+        if key:
+            soloist_setup("key",key)
+            remove_if_unchanged("soloist_key",key)
         with (STATE/"soloist.log").open("ab") as log:
             proc=subprocess.Popen([exe,"--device-name","Moss Mayhem","--ws","127.0.0.1:"+os.environ.get("MOSS_SOLOIST_PORT","9090")],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
         import time

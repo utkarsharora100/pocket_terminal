@@ -1,13 +1,14 @@
 """Spotify OAuth Authorization Code with PKCE; no client secret on the Pi."""
 import base64, hashlib, json, os, secrets, time, urllib.parse, urllib.request
 from common import STATE, read_json, write_json
+from configuration import credential
 TOKEN_URL="https://accounts.spotify.com/api/token"
 SCOPES="user-read-playback-state user-modify-playback-state user-read-currently-playing"
 def exchange(data):
     req=urllib.request.Request(TOKEN_URL,data=urllib.parse.urlencode(data).encode(),headers={"Content-Type":"application/x-www-form-urlencoded"})
     with urllib.request.urlopen(req,timeout=15) as response: return json.load(response)
 def token(force=False):
-    supplied=os.getenv("MOSS_SPOTIFY_TOKEN") or read_json("connection-secrets.json",{}).get("spotify_token")
+    supplied=os.getenv("MOSS_SPOTIFY_TOKEN") or credential("spotify_token")
     if supplied: return supplied
     stored=read_json("spotify.json",{})
     if not stored: raise ValueError("Run python3 services/spotify_auth.py CLIENT_ID REDIRECT_URI first.")

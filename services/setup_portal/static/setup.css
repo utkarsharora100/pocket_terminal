@@ -1,0 +1,28 @@
+:root{font:16px/1.5 system-ui,sans-serif;color:#23362b;background:#f5f6ee;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0}
+.top{display:flex;align-items:center;justify-content:space-between;padding:18px max(24px,calc((100% - 1040px)/2));background:#294838;color:#fff;gap:12px}
+.brand{display:flex;gap:12px;align-items:center;font-weight:650;font-size:20px;white-space:nowrap}
+.top-status{font-size:13px;color:#dce9d6;text-align:right}
+main{max-width:1040px;margin:36px auto;padding:0 24px}
+h1{font-size:28px;line-height:1.2;margin:0 0 10px}h2{font-size:19px;margin:0 0 12px}
+p{margin:8px 0 18px}
+.card{background:white;border:1px solid #d9dece;border-radius:12px;padding:24px;margin-bottom:20px}
+.pair{max-width:430px;margin:64px auto}
+.workspace{display:grid;grid-template-columns:205px minmax(0,1fr);gap:28px}
+.sidebar{padding:14px 2px}.sidebar nav{display:grid;gap:8px}.sidebar a{color:#31523c;text-decoration:none;padding:8px 10px;border-radius:6px}.sidebar a:hover{background:#e4eadb}
+label{display:block;margin:16px 0 6px;font-weight:600}
+input,select{width:100%;font:inherit;padding:10px 12px;color:#24362c;background:#fff;border:1px solid #a9b6a3;border-radius:7px}
+input:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid #82aa69;outline-offset:2px}
+input[type=checkbox]{width:auto;margin-right:6px}
+.clear{font-size:14px;font-weight:400;margin:6px 0}
+button{border:0;color:#fff;background:#31543b;padding:12px 18px;border-radius:7px;font:inherit;font-weight:600;cursor:pointer;margin-top:20px}
+button.secondary{color:#31543b;background:white;border:1px solid #8fa38a;margin-top:5px}
+.hint,.actions p{color:#536257;font-size:14px}.field-status{font-size:13px;color:#536257;margin:3px 0}
+.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+summary{font-size:19px;font-weight:600;cursor:pointer}
+.notice{background:#e9f2e3;padding:12px;border-left:4px solid #63854e;border-radius:5px;margin:12px 0}
+.error{background:#fff0eb;border-left-color:#a35232}
+.diagnostics{padding-left:20px;margin-bottom:0}
+footer{text-align:center;color:#596950;font-size:13px;padding:12px 0 28px}
+@media(max-width:700px){main{padding:0 16px;margin:22px auto}.workspace{display:block}.sidebar{padding:0 0 17px}.sidebar h2{display:none}.sidebar nav{display:flex;flex-wrap:wrap;gap:0}.columns{grid-template-columns:1fr}.card{padding:19px}.pair{margin:35px auto}.top{padding:14px 16px}.brand{font-size:17px}}

@@ -1,42 +1,118 @@
-"""Real TLS server test: pin the generated certificate and exercise pairing/save."""
-import json, pathlib, shutil, ssl, subprocess, sys, tempfile, threading, unittest, urllib.request, urllib.error
+"""Exercise actual HTTPS, certificate verification and persistent settings."""
+import http.cookiejar
+import ipaddress
+import pathlib
+import shutil
+import ssl
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+import urllib.error
 from urllib.parse import urlencode
 from unittest.mock import patch
+
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"services"))
-import setup_web,common
+import common
+import configuration
+from setup_portal import network, tls
+from setup_portal.server import SetupServer
+from setup_portal.session import PairingSession
+
 
 @unittest.skipUnless(shutil.which("openssl"),"openssl not installed")
 class SetupWebTest(unittest.TestCase):
     def test_tls_pairing_and_private_credentials(self):
         with tempfile.TemporaryDirectory() as temp:
-            path=pathlib.Path(temp);cert=path/"cert.pem";key=path/"key.pem"
-            subprocess.run(["openssl","req","-x509","-nodes","-newkey","rsa:2048","-days","1","-subj","/CN=Moss test","-addext","subjectAltName=IP:127.0.0.1","-keyout",str(key),"-out",str(cert)],check=True,capture_output=True)
-            ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.load_cert_chain(cert,key)
-            client=ssl.create_default_context(cafile=str(cert))
-            with patch.object(common,"STATE",path),patch.object(setup_web,"STATE",path),setup_web.SetupServer(("127.0.0.1",0),ctx,"12345678") as server:
+            path=pathlib.Path(temp)
+            target=network.LanTarget("127.0.0.1",ipaddress.ip_network("127.0.0.0/8"))
+            ctx,fingerprint=tls.create(target,path)
+            self.assertEqual(len(fingerprint.split(":")),32)
+            client=ssl.create_default_context(cafile=str(path/"cert.pem"))
+            cookies=http.cookiejar.CookieJar()
+            opener=urllib.request.build_opener(urllib.request.HTTPSHandler(context=client),urllib.request.HTTPCookieProcessor(cookies))
+            session=PairingSession(code="12345678")
+            with patch.object(common,"STATE",path),SetupServer(target,0,ctx,session) as server:
                 def loop():
-                    while not server.done:server.handle_request()
-                worker=threading.Thread(target=loop,daemon=True);worker.start()
-                def request(route,fields=None,origin=True):
-                    headers={"Origin":server.origin} if origin else {}
-                    if fields is not None:headers["Content-Type"]="application/x-www-form-urlencoded"
-                    req=urllib.request.Request(server.origin+route,data=urlencode(fields).encode() if fields is not None else None,headers=headers)
-                    with urllib.request.urlopen(req,context=client,timeout=4) as r:return r.read().decode()
+                    while not session.done:server.handle_request()
+                worker=threading.Thread(target=loop,daemon=True)
+                worker.start()
+                def request(route,fields=None,origin=True,headers=None):
+                    hdr={"Origin":server.origin} if origin else {}
+                    hdr.update(headers or {})
+                    req=urllib.request.Request(server.origin+route,data=urlencode(fields).encode() if fields is not None else None,headers=hdr)
+                    with opener.open(req,timeout=10) as r:return r.read().decode()
                 try:
                     self.assertIn("Pairing code",request("/"))
+                    self.assertIn("background",request("/static/setup.css"))
+                    with self.assertRaises(urllib.error.HTTPError):request("/settings")
+                    with self.assertRaises(urllib.error.HTTPError):request("/",headers={"Host":"evil.example"})
                     with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"bad"})
                     with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"12345678"},False)
                     body=request("/pair",{"code":"12345678"})
                     self.assertIn("LM Studio URL",body)
-                    self.assertIn("value=\""+server.session+"\"",body)
-                    with self.assertRaises(urllib.error.HTTPError):request("/save",{"session":"bad","theme":"Rain"})
-                    self.assertIn("Saved",request("/save",{"session":server.session,"endpoint":"http://192.168.1.2:1234/v1","model":"local","theme":"Rain","ocr":"local","engine":"chromium","lm_token":"example-token","youtube_key":"abcdefghijklmno123456789"}))
+                    self.assertIn("value=\""+session.csrf+"\"",body)
+                    self.assertIn("LM Studio URL",request("/settings"))
+                    self.assertTrue(next(iter(cookies)).secure)
+                    with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":"bad","theme":"Rain"})
+                    with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"invalid"})
+                    self.assertFalse((path/"settings.json").exists())
+                    # The connection check uses a real local HTTP endpoint;
+                    # no internet, provider account or Pi hardware is needed.
+                    from http.server import BaseHTTPRequestHandler, HTTPServer
+                    class Models(BaseHTTPRequestHandler):
+                        def do_GET(self):
+                            if self.path!="/v1/models" or self.headers.get("Authorization")!="Bearer example-token":
+                                self.send_error(403);return
+                            self.send_response(200);self.end_headers()
+                            self.wfile.write(b'{"data":[{"id":"test-model"}]}')
+                        def log_message(self,*args):pass
+                    with HTTPServer(("127.0.0.1",0),Models) as model_server:
+                        model_worker=threading.Thread(target=model_server.serve_forever,daemon=True);model_worker.start()
+                        endpoint=f"http://127.0.0.1:{model_server.server_port}/v1"
+                        try:
+                            body=request("/check",{"csrf":session.csrf,"endpoint":endpoint,"lm_token":"example-token"})
+                            self.assertIn("test-model",body)
+                            self.assertNotIn("example-token",body)
+                            self.assertFalse((path/"settings.json").exists())
+                        finally:model_server.shutdown();model_worker.join()
+                    body=request("/save",{"csrf":session.csrf,"endpoint":endpoint,"model":"local","theme":"Rain","ocr":"local","browser_engine":"chromium","lm_token":"example-token","youtube_key":"abcdefghijklmno123456789"})
+                    self.assertIn("Settings saved",body)
                     self.assertEqual(common.config()["theme"],"Rain")
-                    self.assertEqual(common.read_json("connection-secrets.json",{})["lm_token"],"example-token")
-                    self.assertEqual((path/"connection-secrets.json").stat().st_mode&0o777,0o600)
+                    self.assertEqual(configuration.credential("lm_token"),"example-token")
+                    self.assertNotIn("_credentials",common.config())
+                    self.assertEqual((path/"settings.json").stat().st_mode&0o777,0o600)
                 finally:
-                    server.done=True;worker.join(timeout=2)
-    def test_validation(self):
+                    session.closed=True
+                    worker.join(timeout=3)
+
+    def test_validation_and_migration(self):
         with tempfile.TemporaryDirectory() as temp,patch.object(common,"STATE",pathlib.Path(temp)):
             for endpoint in ("file:///tmp/a","http://user:pass@localhost","http://localhost:99999"):
-                with self.assertRaises(ValueError):setup_web.validate({"endpoint":[endpoint]})
+                with self.assertRaises(ValueError):configuration.update({"endpoint":endpoint})
+            common.write_json("connection-secrets.json",{"lm_token":"legacy","unrelated":"keep"})
+            common.write_json("music-secrets.json",{"youtube_key":"abcdefghijklmno123456789"})
+            self.assertEqual(configuration.credential("lm_token"),"legacy")
+            with self.assertRaises(ValueError):configuration.update({"endpoint":"http://new:1234"})
+            configuration.update({"theme":"Moon"})
+            self.assertEqual(common.read_json("connection-secrets.json",{}),{"unrelated":"keep"})
+            self.assertEqual(common.read_json("music-secrets.json",{}),{})
+            configuration.update({"endpoint":"http://new:1234"},{"lm_token":None})
+            self.assertIsNone(configuration.credential("lm_token"))
+            self.assertEqual(configuration.snapshot()["theme"],"Moon")
+
+    def test_attempt_limit_and_network_selection(self):
+        session=PairingSession(code="12345678")
+        for _ in range(5):self.assertIsNone(session.pair("bad"))
+        self.assertTrue(session.done)
+        self.assertIsNone(session.pair("12345678"))
+        self.assertTrue(PairingSession(ttl=0).done)
+        devices=[{"ifname":name,"addr_info":[{"family":"inet","local":address,"prefixlen":24}]}
+                 for name,address in (("tun0","10.0.0.8"),("wlan0","192.168.1.9"),("eth0","192.168.2.4"))]
+        self.assertEqual(network.choose_target(devices,"192.168.2.4").address,"192.168.2.4")
+        self.assertEqual(network.choose_target(devices,"10.0.0.8").address,"192.168.1.9")
+
+
+if __name__=="__main__":
+    unittest.main()

@@ -163,7 +163,8 @@ def setup_browser(action,value=""):
         if value not in ("auto","chromium","wpe"):raise ValueError("Invalid engine.")
         with runtime_lock("browser-lifecycle.lock"):
             _stop_browser()
-            current=config();current["browser_engine"]=value;write_json("settings.json",current)
+            from configuration import update
+            update({"browser_engine":value})
         return "Browser preference: "+value+". Next page starts the selected engine."
     raise ValueError("Unknown setup action.")
 

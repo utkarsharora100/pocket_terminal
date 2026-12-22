@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlencode
 from common import read_json, write_json, request
 from spotify_auth import token
+from configuration import credential,update
 
 MAX_RESULTS=10
 TRACK=re.compile(r"spotify:track:[A-Za-z0-9]+")
@@ -33,8 +34,8 @@ def search(provider, query):
             for track in json.loads(raw).get("tracks",{}).get("items",[])
         ]
     else:
-        key=os.environ.get("MOSS_YOUTUBE_API_KEY") or read_json("music-secrets.json",{}).get("youtube_key")
-        if not key:raise ValueError("Add a YouTube Data API key in Settings > YouTube.")
+        key=os.environ.get("MOSS_YOUTUBE_API_KEY") or credential("youtube_key")
+        if not key:raise ValueError("Add a legacy YouTube key in PC setup.")
         params=urlencode({"part":"snippet","type":"video","videoCategoryId":"10",
                           "videoEmbeddable":"true","q":query,"maxResults":MAX_RESULTS,"key":key})
         try:raw,_,_=request("https://www.googleapis.com/youtube/v3/search?"+params)
@@ -51,7 +52,7 @@ def catalog(action,provider,value=""):
     if action=="key" and provider=="youtube":
         key=value.strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{20,100}",key):raise ValueError("Invalid YouTube API key.")
-        write_json("music-secrets.json",{"youtube_key":key})
+        update(replacements={"youtube_key":key})
         return "YouTube search key saved."
     if action=="search":return search(provider,value)
     entries=read_json("music-saved.json",[])

@@ -61,7 +61,8 @@ path of `services/main.py`. Ctrl-C/SIGTERM closes the worker, shell and player.
 - **AI Chat:** conversation history, OpenAI-compatible LM Studio model API,
   asynchronous network requests, configurable endpoint and model. Start LM
   Studio's server with LAN access and use the PC's IP, e.g. a URL ending in
-  `:1234/v1`. Set `MOSS_LM_TOKEN` if authentication is required. Responses
+  `:1234/v1`. Set an optional token in PC setup, or set both `MOSS_LM_URL` and
+  `MOSS_LM_TOKEN` as environment variables. Responses
   are displayed when complete; token streaming is not yet implemented.
 - **Notes:** touch ink capture, offline Tesseract OCR or online LM Studio vision
   transcription, review/edit recognized content before saving, typed notes and
@@ -109,7 +110,8 @@ accept service terms or sign into third-party accounts on your behalf.
 ### Configure from the PC
 
 Open Settings → PC setup → Start. On your PC on the same private LAN, open
-the displayed HTTPS address (port 8443), inspect the self-signed certificate
+the displayed HTTPS address (port 8443), or the displayed .local address if
+Avahi is running. Inspect the self-signed certificate
 and compare its SHA-256 fingerprint against the one shown on the Pi. Do not
 enter credentials if the fingerprint differs. The certificate is generated
 for this temporary server, so a browser trust warning is expected.
@@ -118,11 +120,15 @@ Enter the one-time eight-digit code displayed by Moss. The form configures
 LM Studio URL/model and optional authentication token, appearance, browser,
 OCR and optional legacy Spotify/YouTube credentials. Password fields are
 never prefilled; an empty field preserves the old credential, and Clear removes
-it. The site never accepts Google or Spotify account passwords. Save closes
+it. Test AI connection checks model discovery without saving; re-enter new
+credentials after a test. The site never accepts Google or Spotify account
+passwords. Save closes
 the server; it also expires after ten minutes or five failed pairing attempts.
 It binds only the Pi's private LAN address and never starts automatically.
 Use Status to see the result and Stop to close early. Restart Moss to apply
 appearance changes. No external PC software is required besides the browser.
+The portal and LVGL Settings share an atomic, private configuration store.
+See [portal architecture and computer testing](docs/setup-portal.md).
 
 ### Wi-Fi and Bluetooth
 
