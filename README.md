@@ -123,9 +123,10 @@ new browser to replace the previous session without restarting Moss.
 Use the navigation to save individual sections before finishing.
 
 The account cards open Spotify, YouTube Music, Gmail, Calendar or Tasks on the
-Pi's own browser. In encrypted setup choose **Sign in from PC** to open a
-live full-colour view of that same Chromium profile. Click fields, send text,
-and complete the provider sign-in. Choose Done to return control to Moss.
+Pi's own browser. In SSH tunnel setup choose **Sign in from PC** and open
+the noVNC desktop. Use normal Chromium controls, including popup windows
+and the keyboard. Enter the temporary VNC password and sign in to the
+provider normally. Choose Done to return control to Moss.
 No account cookies are copied from the PC, and no separate PC backend is
 needed. Provider login (including popup, CAPTCHA and passkey requirements)
 and browser playback remain subject to provider and browser support.
@@ -141,7 +142,7 @@ For PC account login or optional secret credentials, use encrypted setup. Run th
 Windows PowerShell (substitute your Pi username/address if different):
 
 ```sh
-ssh -L 127.0.0.1:8444:127.0.0.1:8444 utkarsh@192.168.10.48
+ssh -L 127.0.0.1:8444:127.0.0.1:8444 -L 127.0.0.1:6080:127.0.0.1:6080 utkarsh@192.168.10.48
 ```
 
 In that SSH session:
@@ -151,7 +152,7 @@ cd ~/moss-mayhem
 python3 services/main.py setup-web tunnel
 ```
 
-Keep SSH open, visit http://127.0.0.1:8444 and enter the new code. No
+Keep SSH open, visit http://127.0.0.1:8444 and enter the new code. Remote account login additionally uses the forwarded noVNC port 6080. No
 certificate exception is needed. Alternatively run
 `python3 services/main.py setup-web secure` for HTTPS on port 8443.
 Verify the displayed certificate fingerprint before accepting the self-signed
@@ -214,8 +215,11 @@ Chromium is preferred and installed automatically by `setup.sh`. Existing
 WPE installations remain optional; Cog versions below 0.12 are not supported
 for automation. Choose Chromium for persistent account sessions.
 
-Chromium uses the local DevTools Protocol via websocket-client, with no
-Playwright download required. Existing Playwright installations remain supported.
+Chromium runs normally on a private 1024×768 Xvfb desktop with Openbox,
+without headless mode, DevTools or WebDriver. Text mode is a separate
+lightweight HTTP article reader with no account session. The e-paper Page
+mode uses real X11 screenshots and user-directed clicks/keys. Remote
+authentication uses temporary x11vnc/noVNC over SSH, not automation.
 The system Chromium is used directly. Do not disable the
 browser sandbox or run Moss as root. In **Settings → Browser**, select Auto,
 WPE or Chromium, then Start to test the actual renderer. Status displays the
@@ -228,24 +232,23 @@ shown on screen. Inspect the complete log with
 `tail -n 40 ~/.local/share/moss-mayhem/browser.log` (or under MOSS_STATE). The local browser starts it automatically
 on the first request. Page mode is selected by default. The real site is drawn
 directly on the body without a text summary, link list, image border or stretched
-screenshot. The normal browser viewport is 320×240 CSS pixels; YouTube, YouTube Music
-and Spotify use a 200×200 CSS-pixel viewport. The real screenshot is scaled
-proportionally to the 250×78 display area, converted to black and white, and
-panned with Up/Down. Mode → Fit toggles a whole-viewport overview. Touch
-coordinates follow the scaling and pan offset. Music → provider → Web opens
+screenshot. Chromium retains the full 1024×768 desktop for all websites. The e-paper
+Page mode crops native pixels to 250×78 and pans with Up/Down and Left/Right.
+Mode → Fit toggles a scaled whole-desktop overview. Touch coordinates follow
+the crop or scaling. This avoids forcing desktop services into a 200×200 website viewport. Music → provider → Web opens
 the real website; playback still depends on browser codecs, DRM, account and
 site support. It does not bypass playback restrictions.
-Use **Browser → Mode** to explicitly select Text, Reader or Page.
+Use **Browser → Mode** to explicitly select Text or Page.
 Enter domains such as `google.com` without typing a scheme. The browser adds
 HTTPS, including known canonical www aliases, and preserves explicit HTTP URLs
 and subdomains. While typing, tap the suggested address above the keyboard to
 complete it. Suggestions use common domains and the 32 most recently visited
 origins stored locally in `browser-history.txt`; paths and query strings are
 not stored and typing is never sent to a remote suggestion service.
-Search directly from URL, or tap a website search field to open the keyboard
-and submit it. Tap other input fields to edit them; Type also edits a focused
-field. Use the App actions
-menu for Enter, reload, forward and horizontal scrolling. Reader mode has a selectable link list.
+Search directly from URL, or tap a website field and use Type to edit it.
+Use the App actions menu for Enter, reload, forward and horizontal scrolling.
+Text mode has a selectable link list. The graphical browser does not inspect
+the DOM or automatically detect focused fields.
 Switching engines closes the old session; browser credentials are not shared
 with your PC. The local bridge uses a private generated token and loopback
 network binding, not a public browser automation port.

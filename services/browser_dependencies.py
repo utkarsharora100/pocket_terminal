@@ -29,3 +29,15 @@ def chromium_problem():
     if not (importlib.util.find_spec("websocket") or importlib.util.find_spec("playwright")):
         return "Install python3-websocket for Chromium."
     return None
+
+
+def graphical_problem():
+    if not (shutil.which("chromium") or shutil.which("chromium-browser")):
+        return "Install system Chromium."
+    missing=[name for name in ("Xvfb","xauth","openbox","xdotool","xclip","scrot","x11vnc","websockify") if not shutil.which(name)]
+    if missing:
+        return "Run Moss setup to install graphical browser components: " + ", ".join(missing)
+    from pathlib import Path
+    if not Path("/usr/share/novnc/vnc.html").is_file():
+        return "Install noVNC through Moss setup."
+    return None

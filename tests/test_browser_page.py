@@ -5,11 +5,11 @@ import pathlib
 import sys
 import types
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"services"))
 from PIL import Image
-from browser_bridge import page_picture, Session
+from browser_bridge import page_picture, desktop_picture, Session
 from browser_geometry import PAGE_WIDTH as W, PAGE_HEIGHT as H, PageGeometry, viewport_for_url
 
 def png(width,height):
@@ -72,31 +72,45 @@ class PageTest(unittest.TestCase):
         s.execute({"action":"scroll_x","value":"80"})
         s.engine.scroll_x.assert_called_once_with(80)
 
+    def test_desktop_pixels_and_pan(self):
+        _, geometry = desktop_picture(png(1024,768), 500, 320)
+        self.assertEqual(geometry.tap(.5,.5),((500+125)/1024,(320+39)/768))
+        s=Session(types.SimpleNamespace(engine="chromium"))
+        s.engine=Mock()
+        s.engine.graphical=True
+        s.engine.current_url.return_value="https://open.spotify.com/"
+        s.engine.screenshot.return_value=png(1024,768)
+        s.execute({"action":"view"})
+        s.execute({"action":"scroll_x","value":"80"})
+        self.assertEqual(s.pan_x,80)
+        s.execute({"action":"scroll","value":"60"})
+        self.assertEqual(s.offset,60)
+        s.execute({"action":"click","value":"0.5,0.5"})
+        self.assertEqual(s.engine.click.call_args.args,((80+125)/1024,(60+39)/768))
+        s.engine.scroll_x.assert_not_called()
+
     def test_remote_login_exclusively_controls_existing_engine(self):
         s=Session(types.SimpleNamespace(engine="chromium"))
         engine=s.engine=Mock()
+        engine.graphical=True
         engine.current_url.return_value="https://open.spotify.com/"
-        frame=png(720,540)
-        engine.screenshot.return_value=frame
-        engine.focus.return_value="password"
+        engine.screenshot.return_value=png(1024,768)
         owner="remote-setup-session-token-12345"
         def execute(action,value="",key=owner):
             return s.execute({"action":action,"owner":key,"value":value})
-        self.assertTrue(execute("remote_open","spotify")["ready"])
-        engine.navigate.assert_called_once_with("https://open.spotify.com/")
-        engine.set_viewport.assert_called_once_with(720,540)
-        with self.assertRaises(RuntimeError):s.execute({"action":"view"})
-        with self.assertRaises(RuntimeError):execute("remote_frame",key="different-remote-token-123456")
-        self.assertEqual(base64.b64decode(execute("remote_frame")["image"]),frame)
-        execute("remote_click","0.25,0.5")
-        engine.click.assert_called_once_with(.25,.5)
-        execute("remote_text","test-input")
-        engine.type.assert_called_once_with("test-input")
-        execute("remote_key","Enter")
-        engine.key.assert_called_once_with("Enter")
-        self.assertFalse(execute("remote_end")["ready"])
-        self.assertIs(s.engine,engine)
-        engine.close.assert_not_called()
-        self.assertEqual(engine.set_viewport.call_args.args,(200,200))
-        with self.assertRaises(ValueError):execute("remote_frame")
-        self.assertEqual(s.execute({"action":"view"})["mode"],"full")
+        with patch("browser_remote.DesktopRemote") as transport:
+            transport.return_value.info.return_value={"password":"test-only","url":"http://127.0.0.1:6080/vnc.html"}
+            self.assertTrue(execute("remote_open","spotify")["ready"])
+            engine.navigate.assert_called_once_with("https://open.spotify.com/")
+            engine.set_viewport.assert_not_called()
+            with self.assertRaises(RuntimeError):s.execute({"action":"view"})
+            with self.assertRaises(RuntimeError):execute("remote_info",key="different-remote-token-123456")
+            self.assertEqual(execute("remote_info")["password"],"test-only")
+            with self.assertRaises(ValueError):execute("remote_text","test-input")
+            engine.type.assert_not_called()
+            self.assertFalse(execute("remote_end")["ready"])
+            transport.return_value.close.assert_called_once()
+            self.assertIs(s.engine,engine)
+            engine.close.assert_not_called()
+            with self.assertRaises(ValueError):execute("remote_info")
+            self.assertEqual(s.execute({"action":"view"})["mode"],"full")

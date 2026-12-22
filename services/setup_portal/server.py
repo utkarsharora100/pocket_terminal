@@ -1,6 +1,5 @@
 """Bounded HTTP adapter with explicit basic-LAN, TLS and SSH transports."""
 import ipaddress
-import json
 import ssl
 import socket
 import sys
@@ -31,6 +30,7 @@ class SetupServer(ThreadingHTTPServer):
         elif self.transport != "https" or context is None:
             raise ValueError("Invalid setup transport.")
         self.sensitive = self.transport != "lan"
+        self.remote_owner = ""
         # Cookies are scoped to hosts, not ports. Keep HTTP separate from
         # previous HTTPS sessions, which plaintext cannot overwrite.
         self.cookie_name = {"lan":"MossSetupLAN", "tunnel":"MossSetupTunnel",
@@ -44,6 +44,20 @@ class SetupServer(ThreadingHTTPServer):
         self.hosts = {f"{target.address}:{port}"}
         if target.hostname:
             self.hosts.add(f"{target.hostname}:{port}")
+
+    def close_remote(self):
+        owner, self.remote_owner = self.remote_owner, ""
+        if owner:
+            try:
+                remote_login.execute(owner,"remote_end")
+            except (RuntimeError, ValueError, OSError):
+                pass  # Independent lease also expires in the browser bridge.
+
+    def server_close(self):
+        try:
+            self.close_remote()
+        finally:
+            super().server_close()
 
     def verify_request(self, request, address):
         return ipaddress.ip_address(address[0]) in self.target.subnet
@@ -115,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         for key, value in headers:
             self.send_header(key, value)
@@ -184,16 +198,20 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/static/forest.svg":
             return self.reply(200, views.ART, "image/svg+xml")
         authorized = self.server.session.authorized(self.cookie())
-        if self.path == "/static/remote.js":
-            if not self.server.sensitive:
-                return self.reject()
-            return self.reply(200, views.REMOTE_JS, "text/javascript; charset=utf-8")
         if self.path == "/remote":
-            if not self.server.sensitive:
-                return self.reject(message="Remote sign-in requires encrypted setup.")
+            if self.server.transport != "tunnel":
+                return self.reject(message="Remote sign-in requires SSH tunnel setup.")
             if not authorized:
                 return self.redirect("/", (self.cookie_header(),))
-            return self.reply(200, views.remote_page(self.server.session.csrf))
+            csrf=self.server.session.csrf
+            if not self.server.session.claim_save(self.cookie(),csrf):
+                return self.redirect("/settings/accounts")
+            try:
+                return self.reply(200,views.remote_page(csrf,remote_login.execute(csrf,"remote_info")))
+            except (RuntimeError,ValueError,OSError,KeyError):
+                return self.redirect("/settings/accounts")
+            finally:
+                self.server.session.release_save(False)
         if self.path == "/":
             if authorized:
                 return self.redirect("/settings")
@@ -206,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
             if authorized:
                 if confirmed:
                     self.pairing_event("dashboard authenticated")
-                return self.reply(200, views.settings(self.server.session.csrf, sensitive=self.server.sensitive, section=section, setup_address=self.server.target.address))
+                return self.reply(200, views.settings(self.server.session.csrf, sensitive=self.server.sensitive, section=section, setup_address=self.server.target.address, remote_available=self.server.transport=="tunnel"))
             if confirmed:
                 self.pairing_event("issued session cookie not returned or no longer valid")
                 return self.reply(403, views.cookie_required(), headers=(self.cookie_header(),))
@@ -247,6 +265,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect("/", (self.cookie_header(),))
             token = session.pair(form.get("code", "").strip())
             if token:
+                self.server.close_remote()
                 self.pairing_event("code accepted; session cookie issued")
                 return self.redirect("/settings?paired=1", (self.cookie_header(token),))
             if session.saving:
@@ -262,9 +281,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.redirect("/", (self.cookie_header(),))
         if not session.authorized(self.cookie(), csrf):
             return self.redirect("/settings")
-        if self.path in ("/remote-open", "/remote-action"):
-            if not self.server.sensitive:
-                return self.reject(message="Remote account sign-in requires encrypted setup via SSH or HTTPS.")
+        if self.path in ("/remote-open", "/remote-end"):
+            if self.server.transport != "tunnel":
+                return self.reject(message="Remote account sign-in requires SSH tunnel setup.")
             if not session.claim_save(self.cookie(),csrf):
                 return self.reject(message="Another setup operation is running.")
             try:
@@ -273,24 +292,21 @@ class Handler(BaseHTTPRequestHandler):
                     if provider not in providers.ACCOUNTS:
                         return self.reject(400, "Unknown account.")
                     remote_login.execute(csrf,"remote_open",provider)
+                    self.server.remote_owner=csrf
                     return self.redirect("/remote")
-                action = form.get("action","")
-                if action == "remote_open":
-                    return self.reject(400, "Open an account from the accounts page.")
-                result = remote_login.execute(csrf,action,form.get("value",""))
-                return self.reply(200,json.dumps(result).encode(),"application/json")
+                remote_login.execute(csrf,"remote_end")
+                self.server.remote_owner=""
+                return self.redirect("/settings/accounts")
             except (RuntimeError, ValueError, OSError):
-                if self.path == "/remote-open":
-                    return self.reply(503,views.settings(csrf,message="Could not open the Pi browser. Select Chromium in Device preferences and check browser.log.",error=True,sensitive=True,section="accounts"))
-                return self.reply(503,b'{"error":"Remote browser unavailable."}',"application/json")
+                return self.reply(503,views.settings(csrf,message="Could not open or close the graphical Pi browser. Check browser.log and install the browser components.",error=True,sensitive=True,section="accounts",remote_available=True))
             finally:
                 session.release_save(False)
         if self.path == "/launch":
             try:
                 message = providers.request_open(form.get("provider",""))
-                return self.reply(200,views.settings(csrf,message=message,sensitive=self.server.sensitive,section="accounts",setup_address=self.server.target.address))
+                return self.reply(200,views.settings(csrf,message=message,sensitive=self.server.sensitive,section="accounts",setup_address=self.server.target.address, remote_available=self.server.transport=="tunnel"))
             except (ValueError,OSError):
-                return self.reply(400,views.settings(csrf,message="Could not request that account service.",error=True,sensitive=self.server.sensitive,section="accounts",setup_address=self.server.target.address))
+                return self.reply(400,views.settings(csrf,message="Could not request that account service.",error=True,sensitive=self.server.sensitive,section="accounts",setup_address=self.server.target.address, remote_available=self.server.transport=="tunnel"))
         if self.path == "/finish":
             if not session.claim_save(self.cookie(), csrf):
                 return self.reject()
@@ -338,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 configuration.update(changes, replacements)
                 if section:
-                    self.reply(200, views.settings(csrf, message="Settings saved.", sensitive=self.server.sensitive, section=section, setup_address=self.server.target.address))
+                    self.reply(200, views.settings(csrf, message="Settings saved.", sensitive=self.server.sensitive, section=section, setup_address=self.server.target.address, remote_available=self.server.transport=="tunnel"))
                     return
                 success = True
                 try:

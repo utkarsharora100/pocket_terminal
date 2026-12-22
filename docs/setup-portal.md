@@ -46,15 +46,17 @@ require encrypted setup. No account password crosses the portal.
 
 `providers.py` queues only allowlisted provider URLs; the LVGL loop consumes
 requests atomically and launches the Pi's browser. The PC does not store or
-transfer account sessions. In encrypted setup, remote_login.py instead
-controls the existing Pi Chromium profile via its authenticated loopback
-browser bridge. The larger live view sends bounded clicks, text, keys and
-scroll actions. Credentials and colour screenshots never pass through LAN
-HTTP, are not written to the setup store, and are not logged. Other Pi
-browser actions are blocked during remote control. Done restores the
-e-paper viewport without closing the authenticated browser; an idle
-remote window releases control after 90 seconds. Provider challenges or
-unsupported login mechanisms may still require a compatible browser.
+transfer account sessions. In SSH tunnel setup, remote_login.py starts
+a temporary x11vnc/noVNC connection to the same private graphical Chromium
+display. Xvfb and Openbox run normal Chromium without headless mode, DevTools
+or WebDriver. The VNC and websockify listeners bind only to loopback; SSH
+forwards ports 8444 and 6080. A random temporary VNC password is stored in a
+private runtime directory and removed on shutdown. The setup portal never
+receives provider passwords, input events or screenshots. The Pi's e-paper
+browser is locked while the human controls the desktop. Done closes the
+VNC transport and leaves Chromium running; the transport also expires after
+ten minutes or when setup closes. Provider browser version, codecs, DRM
+and device support are not guaranteed.
 
 Encrypted setup is available explicitly on HTTPS port 8443 with a Secure
 session cookie, or on SSH-forwarded loopback port 8444. The HTTPS certificate

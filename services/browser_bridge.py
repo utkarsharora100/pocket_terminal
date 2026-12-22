@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from PIL import Image
 from browser_engine import create
 from browser_remote import RemoteControl
+from graphical_browser import GraphicalChromium, WIDTH as DESKTOP_WIDTH, HEIGHT as DESKTOP_HEIGHT
 from browser_geometry import PAGE_WIDTH, PAGE_HEIGHT, READER_WIDTH, READER_HEIGHT, PageGeometry, viewport_for_url, is_media_url, VIEW_WIDTH, VIEW_HEIGHT
 def encode_rgb565(pixels):
     data=pixels.get_flattened_data() if hasattr(pixels,"get_flattened_data") else pixels.getdata()
@@ -39,14 +40,30 @@ def page_picture(raw,offset=0,overview=False,anchor=None):
         frame=encode_rgb565(page.point(lambda p: 255 if p>=195 else 0,mode="1"))
         return frame,PageGeometry(width,height,sw,sh,left,top,offset)
 
+
+def desktop_picture(raw, pan_x=0, pan_y=0):
+    """Show native pixels from a real desktop, with two-axis panning."""
+    with Image.open(io.BytesIO(raw)) as source:
+        source=source.convert("L")
+        width,height=source.size
+        x=max(0,min(pan_x,max(0,width-PAGE_WIDTH)))
+        y=max(0,min(pan_y,max(0,height-PAGE_HEIGHT)))
+        page=Image.new("L",(PAGE_WIDTH,PAGE_HEIGHT),255)
+        page.paste(source.crop((x,y,min(width,x+PAGE_WIDTH),min(height,y+PAGE_HEIGHT))),(0,0))
+        return encode_rgb565(page.point(lambda p: 255 if p>=195 else 0,mode="1")),PageGeometry(width,height,width,height,-x,0,y)
+
 class Session:
-    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False;self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False;self.remote=RemoteControl(self)
+    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False;self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False;self.pan_x=0;self.remote=RemoteControl(self)
     def close(self):
+        self.remote.release()
         if self.engine:self.engine.close();self.engine=None
-        self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False
+        self.page_geometry=None;self.offset=0;self.pan_x=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False
     def resize_for(self,url):
         if not isinstance(url,str):return
         self.keep_alive=is_media_url(url) or url.startswith("https://accounts.google.com/")
+        if getattr(self.engine,"graphical",False) is True:
+            self.viewport=(DESKTOP_WIDTH,DESKTOP_HEIGHT)
+            return
         viewport=viewport_for_url(url)
         if viewport!=self.viewport:
             self.engine.set_viewport(*viewport)
@@ -54,7 +71,10 @@ class Session:
     def ensure_engine(self):
         if self.engine is None:
             print(f"Starting renderer: {self.args.engine}",flush=True)
-            self.engine=create(self.args.engine,self.args.executable,self.args.profile,self.args.driver_url)
+            if self.args.engine == "chromium":
+                self.engine=GraphicalChromium(self.args.executable,self.args.profile)
+            else:
+                self.engine=create(self.args.engine,self.args.executable,self.args.profile,self.args.driver_url)
             print(f"Renderer ready: {self.args.engine}",flush=True)
         return self.engine
     def execute(self,request):
@@ -70,18 +90,27 @@ class Session:
         if action=="close":self.close();return {"text":"Browser session closed."}
         if action not in ("navigate","reload","back","forward","scroll","scroll_x","click","type","type_submit","enter","view","zoom"):raise ValueError("Unknown browser action.")
         e=self.ensure_engine()
+        graphical = getattr(e,"graphical",False) is True
+        if graphical and mode == "smart":
+            raise ValueError("Use Text mode for articles or Page mode for the graphical browser.")
         anchor=None;focus=""
         if action=="navigate":
             url=str(request.get("value",""))[:2048]
-            self.resize_for(url);e.navigate(url);self.resize_for(e.current_url());self.offset=0
+            self.resize_for(url);e.navigate(url);self.resize_for(e.current_url());self.offset=0;self.pan_x=0
             if mode=="full":anchor=e.search_anchor()
-        elif action=="reload":e.reload();self.offset=0
-        elif action=="back":e.back();self.offset=0
-        elif action=="forward":e.forward();self.offset=0
+        elif action=="reload":e.reload();self.offset=0;self.pan_x=0
+        elif action=="back":e.back();self.offset=0;self.pan_x=0
+        elif action=="forward":e.forward();self.offset=0;self.pan_x=0
         elif action in ("scroll","scroll_x"):
             amount=int(request.get("value",0))
             if abs(amount)>1000:raise ValueError("Scroll out of range.")
-            if mode=="full" and action=="scroll" and self.page_geometry and not self.overview:
+            if graphical and action=="scroll_x" and self.page_geometry and not self.overview:
+                max_x=max(0,self.page_geometry.width-PAGE_WIDTH)
+                new_x=max(0,min(max_x,self.pan_x+amount))
+                remaining=amount-(new_x-self.pan_x)
+                self.pan_x=new_x
+                if remaining:e.scroll_x(remaining)
+            elif mode=="full" and action=="scroll" and self.page_geometry and not self.overview:
                 geometry=self.page_geometry
                 new_offset=max(0,min(geometry.max_offset,self.offset+amount))
                 remaining=amount-(new_offset-self.offset)
@@ -98,13 +127,16 @@ class Session:
             e.type(str(request.get("value",""))[:2000])
             if action=="type_submit":e.enter();self.offset=0
         elif action=="zoom":
-            self.overview=not self.overview;self.offset=0
+            self.overview=not self.overview;self.offset=0;self.pan_x=0
         elif action=="enter":e.enter();self.offset=0
         elif action!="view":raise ValueError("Unknown browser action.")
         if action in ("back","forward","click","enter","type_submit","reload"):
             self.resize_for(e.current_url())
         if mode=="full":
-            frame,self.page_geometry=page_picture(e.screenshot(),self.offset,self.overview,anchor)
+            if graphical and not self.overview:
+                frame,self.page_geometry=desktop_picture(e.screenshot(),self.pan_x,self.offset)
+            else:
+                frame,self.page_geometry=page_picture(e.screenshot(),self.offset,self.overview,anchor)
             self.offset=self.page_geometry.offset
             return {"text":"","image":frame,"mode":"full",
                     "focus":focus if isinstance(focus,str) else ""}
@@ -117,7 +149,7 @@ def handler(session,token):
         def do_GET(self):
             if self.path!="/health":self.send_error(404);return
             if not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token):self.send_error(401);return
-            raw=json.dumps({"engine":session.args.engine,"active":session.engine is not None}).encode()
+            raw=json.dumps({"engine":session.args.engine,"active":session.engine is not None,"display":"graphical" if session.args.engine=="chromium" else "headless"}).encode()
             try:
                 self.send_response(200);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
             except (BrokenPipeError,ConnectionResetError):pass

@@ -3,7 +3,7 @@ import importlib.util, json, os, pathlib, secrets, shutil, subprocess, sys, time
 import errno, fcntl, socket
 from contextlib import contextmanager
 from common import STATE,config,read_json,write_json,request
-from browser_dependencies import wpe_problem, chromium_problem
+from browser_dependencies import wpe_problem, graphical_problem
 ROOT=pathlib.Path(__file__).resolve().parent
 BRIDGE_PORT=9877
 
@@ -27,7 +27,7 @@ def browser_token():
         return stored["token"]
 def browser_engine():
     preferred=config().get("browser_engine","auto")
-    if preferred in ("auto","chromium") and not chromium_problem():return "chromium"
+    if preferred in ("auto","chromium") and not graphical_problem():return "chromium"
     if preferred in ("auto","wpe") and not wpe_problem():return "wpe"
     return None
 
@@ -35,7 +35,7 @@ def engine_failure():
     preferred=config().get("browser_engine","auto")
     messages=[]
     if preferred in ("auto","wpe"):messages.append("WPE: "+(wpe_problem() or "available"))
-    if preferred in ("auto","chromium"):messages.append("Chromium: "+(chromium_problem() or "available"))
+    if preferred in ("auto","chromium"):messages.append("Chromium: "+(graphical_problem() or "available"))
     return "\n".join(messages)
 
 def browser_health(strict=False):
@@ -93,7 +93,7 @@ def _ensure_browser():
     state=existing_bridge()
     if state:
         preferred=config().get("browser_engine","auto")
-        if preferred=="auto" or state["engine"]==preferred:return state
+        if (preferred=="auto" or state["engine"]==preferred) and (state["engine"]!="chromium" or state.get("display")=="graphical"):return state
         _stop_browser()
     if not importlib.util.find_spec("PIL"):raise RuntimeError("Browser needs Pillow. Install python3-pil in the Pi environment running Moss.")
     engine=browser_engine()

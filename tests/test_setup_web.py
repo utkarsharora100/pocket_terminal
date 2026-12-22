@@ -147,14 +147,15 @@ class SetupWebTest(unittest.TestCase):
                     self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":nonce}))
                     with opener.open(server.origin+"/settings/accounts",timeout=5) as response:
                         self.assertIn("Sign in from PC",response.read().decode())
-                    with patch("setup_portal.remote_login.execute",return_value={"ready":True}) as remote:
+                    with patch("setup_portal.remote_login.execute",side_effect=[{"ready":True},{"password":"test-only","url":"http://127.0.0.1:6080/vnc.html"},{"ready":False}]) as remote:
                         page=post("/remote-open",{"csrf":session.csrf,"provider":"spotify"})
-                        self.assertIn("Interactive view of the Raspberry Pi browser",page)
-                        remote.assert_called_once_with(session.csrf,"remote_open","spotify")
-                        with opener.open(server.origin+"/static/remote.js",timeout=5) as response:
-                            self.assertIn(b"remote-action",response.read())
-                        self.assertIn('"ready": true',post("/remote-action",{"csrf":session.csrf,"action":"remote_frame"}))
-                        with self.assertRaises(urllib.error.HTTPError):post("/remote-action",{"csrf":session.csrf,"action":"remote_open"})
+                        self.assertIn("Open live desktop",page)
+                        self.assertIn("test-only",page)
+                        self.assertIn("http://127.0.0.1:6080/vnc.html",page)
+                        self.assertEqual(remote.call_args_list[0].args,(session.csrf,"remote_open","spotify"))
+                        self.assertEqual(remote.call_args_list[1].args,(session.csrf,"remote_info"))
+                        self.assertIn("Sign in from PC",post("/remote-end",{"csrf":session.csrf}))
+                        self.assertEqual(remote.call_args_list[2].args,(session.csrf,"remote_end"))
                     self.assertIn("Settings saved",post("/save",{"csrf":session.csrf,"theme":"Rain"}))
                     self.assertEqual(configuration.snapshot()["theme"],"Rain")
                     self.assertFalse(onboarding.pending())
@@ -191,7 +192,7 @@ class SetupWebTest(unittest.TestCase):
                         with self.assertRaises(urllib.error.HTTPError):
                             post("/remote-open",{"csrf":session.csrf,"provider":"spotify"})
                         with self.assertRaises(urllib.error.HTTPError):
-                            post("/remote-action",{"csrf":session.csrf,"action":"remote_text","value":"test-secret"})
+                            post("/remote-end",{"csrf":session.csrf})
                         remote.assert_not_called()
                     original=session.cookie
                     self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":"stale"}))

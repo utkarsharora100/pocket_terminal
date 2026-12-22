@@ -17,3 +17,13 @@ libxerces-c-dev
 ca-certificates
 iproute2
 openssl
+# Normal browser desktop and secure remote control (no full desktop environment)
+xvfb
+xauth
+openbox
+xdotool
+xclip
+scrot
+x11vnc
+novnc
+websockify

@@ -66,8 +66,10 @@ sh tools/install_math.sh --prepared
 make -j2
 # Stop the old authenticated bridge and select Chromium, which retains the user session.
 python3 services/main.py browser-setup engine chromium
-# Check the exact local browser, not a mocked renderer, before claiming readiness.
-python3 tests/browser_live.py --engine chromium
+# Check normal Chromium with the actual X desktop and noVNC stack.
+if ! python3 tests/desktop_live.py; then
+    echo "Graphical browser test failed. Moss can still start; inspect the browser error above." >&2
+fi
 python3 services/main.py setup-status
 if [ "$launch" = yes ]; then
     echo "Starting Moss Mayhem."

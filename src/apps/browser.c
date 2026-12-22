@@ -115,7 +115,7 @@ void browser_open(void){
 void browser_menu(void){
     ui_open(APP_BROWSER);ui_output_clear();lv_obj_t *bar=lv_obj_create(ui_body());lv_obj_remove_style_all(bar);lv_obj_set_pos(bar,0,0);lv_obj_set_size(bar,250,28);
     lv_obj_remove_flag(bar,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_style_bg_color(bar,lv_color_white(),0);lv_obj_set_style_bg_opa(bar,LV_OPA_COVER,0);
-    ui_button(bar,"Text",2,2,58,25,choose,"lite");ui_button(bar,"Reader",62,2,63,25,choose,"smart");ui_button(bar,"Page",127,2,56,25,choose,"full");ui_button(bar,"Close",185,2,63,25,close_browser,NULL);
+    ui_button(bar,"Text",2,2,78,25,choose,"lite");ui_button(bar,"Page",82,2,80,25,choose,"full");ui_button(bar,"Close",164,2,84,25,close_browser,NULL);
     if(!strcmp(mode,"full")){
         ui_button(ui_body(),"Reload",3,32,80,28,menu_reload,NULL);
         ui_button(ui_body(),"Forward",85,32,80,28,menu_forward,NULL);
