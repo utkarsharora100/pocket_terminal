@@ -10,6 +10,7 @@ class PairingSession:
         self.expires=time.monotonic()+ttl
         self.cookie=""
         self.csrf=""
+        self.pair_nonce=secrets.token_urlsafe(32)
         self.attempts=0
         self.closed=False
         self.saving=False
@@ -18,6 +19,10 @@ class PairingSession:
     @property
     def done(self):
         with self.lock:return self.closed or time.monotonic()>=self.expires
+
+    def valid_pair_nonce(self,nonce):
+        with self.lock:
+            return not self.done and hmac.compare_digest(nonce.encode(),self.pair_nonce.encode())
 
     def pair(self,code):
         with self.lock:

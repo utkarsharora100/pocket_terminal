@@ -1,5 +1,7 @@
 """Exercise actual HTTPS, certificate verification and persistent settings."""
 import http.cookiejar
+import http.client
+import re
 import ipaddress
 import pathlib
 import shutil
@@ -44,18 +46,44 @@ class SetupWebTest(unittest.TestCase):
                     req=urllib.request.Request(server.origin+route,data=urlencode(fields).encode() if fields is not None else None,headers=hdr)
                     with opener.open(req,timeout=10) as r:return r.read().decode()
                 try:
-                    self.assertIn("Pairing code",request("/"))
+                    page=request("/")
+                    self.assertIn("Pairing code",page)
+                    self.assertIn('name="code" type="text"',page)
+                    nonce=re.search(r'name="pair_nonce" value="([^"]+)"',page).group(1)
+                    self.assertEqual(nonce,session.pair_nonce)
+                    self.assertEqual(opener.open(server.origin).headers["Referrer-Policy"],"same-origin")
+                    # HTTP on the same port redirects to HTTPS, but never accepts a form.
+                    plain=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
+                    try:
+                        plain.request("GET","/")
+                        response=plain.getresponse()
+                        self.assertEqual(response.status,303)
+                        self.assertEqual(response.getheader("Location"),server.origin+"/")
+                        response.read()
+                        plain.request("POST","/pair",urlencode({"code":"12345678","pair_nonce":nonce}),{"Content-Type":"application/x-www-form-urlencoded"})
+                        response=plain.getresponse()
+                        self.assertEqual(response.status,400)
+                        response.read()
+                        self.assertFalse(session.cookie)
+                    finally:plain.close()
                     self.assertIn("background",request("/static/setup.css"))
                     with self.assertRaises(urllib.error.HTTPError):request("/settings")
                     with self.assertRaises(urllib.error.HTTPError):request("/",headers={"Host":"evil.example"})
-                    with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"bad"})
-                    with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"12345678"},False)
-                    body=request("/pair",{"code":"12345678"})
+                    with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"12345678"})
+                    with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"12345678","pair_nonce":nonce},headers={"Origin":"https://evil.example"})
+                    with self.assertRaises(urllib.error.HTTPError):request("/pair",{"code":"12345678","pair_nonce":nonce},headers={"Origin":"null","Sec-Fetch-Site":"cross-site"})
+                    self.assertEqual(session.attempts,0)
+                    with self.assertRaises(urllib.error.HTTPError) as wrong:
+                        request("/pair",{"code":"bad","pair_nonce":nonce})
+                    self.assertIn("4 attempts left",wrong.exception.read().decode())
+                    # Browsers with privacy policies may send a null Origin.
+                    body=request("/pair",{"code":"12345678","pair_nonce":nonce},headers={"Origin":"null"})
                     self.assertIn("LM Studio URL",body)
                     self.assertIn("value=\""+session.csrf+"\"",body)
                     self.assertIn("LM Studio URL",request("/settings"))
                     self.assertTrue(next(iter(cookies)).secure)
-                    with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":"bad","theme":"Rain"})
+                    with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":"bad","theme":"Rain"},False)
+                    with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"Rain"},headers={"Origin":"https://evil.example"})
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"invalid"})
                     self.assertFalse((path/"settings.json").exists())
                     self.assertTrue(onboarding.pending())
@@ -78,7 +106,7 @@ class SetupWebTest(unittest.TestCase):
                             self.assertNotIn("example-token",body)
                             self.assertFalse((path/"settings.json").exists())
                         finally:model_server.shutdown();model_worker.join()
-                    body=request("/save",{"csrf":session.csrf,"endpoint":endpoint,"model":"local","theme":"Rain","ocr":"local","browser_engine":"chromium","lm_token":"example-token","youtube_key":"abcdefghijklmno123456789"})
+                    body=request("/save",{"csrf":session.csrf,"endpoint":endpoint,"model":"local","theme":"Rain","ocr":"local","browser_engine":"chromium","lm_token":"example-token","youtube_key":"abcdefghijklmno123456789"},False)
                     self.assertIn("Settings saved",body)
                     self.assertFalse(onboarding.pending())
                     self.assertIn("already completed",lifecycle.call("first-run"))
@@ -89,6 +117,19 @@ class SetupWebTest(unittest.TestCase):
                 finally:
                     session.closed=True
                     worker.join(timeout=3)
+
+    def test_certificate_reused_on_same_address(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=pathlib.Path(temp)
+            target=network.LanTarget("127.0.0.1",ipaddress.ip_network("127.0.0.0/8"))
+            _,first=tls.persistent(target,root)
+            _,second=tls.persistent(target,root)
+            self.assertEqual(first,second)
+            cert=next(root.glob("*/cert.pem"))
+            self.assertEqual(cert.with_name("key.pem").stat().st_mode & 0o777,0o600)
+            changed=network.LanTarget("127.0.0.2",target.subnet)
+            _,third=tls.persistent(changed,root)
+            self.assertNotEqual(first,third)
 
     def test_skip_is_persistent_and_does_not_start_listener(self):
         with tempfile.TemporaryDirectory() as temp,patch.object(common,"STATE",pathlib.Path(temp)):

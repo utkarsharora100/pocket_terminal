@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import time
 
 import common
@@ -54,15 +53,14 @@ def serve():
         (common.STATE/STOP).unlink(missing_ok=True)
         try:
             target = network.discover()
-            with tempfile.TemporaryDirectory(prefix="setup-tls-", dir=common.STATE) as directory:
-                context, fingerprint = tls.create(target, directory)
-                session = PairingSession(TTL)
-                with SetupServer(target, PORT, context, session) as server:
-                    common.write_json(STATUS, {"url":server.origin, "code":session.code, "fingerprint":fingerprint,
-                        "hostname_url":f"https://{target.hostname}:{PORT}" if target.hostname else "", "expires":time.time()+TTL})
-                    while not session.done and not (common.STATE/STOP).exists():
-                        server.handle_request()
-                    session.closed = True
+            context, fingerprint = tls.persistent(target, common.STATE/"setup-tls")
+            session = PairingSession(TTL)
+            with SetupServer(target, PORT, context, session) as server:
+                common.write_json(STATUS, {"url":server.origin, "code":session.code, "fingerprint":fingerprint,
+                    "hostname_url":f"https://{target.hostname}:{PORT}" if target.hostname else "", "expires":time.time()+TTL})
+                while not session.done and not (common.STATE/STOP).exists():
+                    server.handle_request()
+                session.closed = True
         except ValueError as exc:
             common.write_json(RESULT, {"message":str(exc)})
         except (OSError, subprocess.SubprocessError):

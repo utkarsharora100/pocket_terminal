@@ -1,6 +1,7 @@
 """Bounded HTTPS HTTP adapter for the temporary setup session."""
 import ipaddress
 import ssl
+import socket
 import threading
 from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,7 +21,7 @@ class SetupServer(ThreadingHTTPServer):
     def __init__(self, target, port, context, session):
         super().__init__((target.address, port), Handler)
         self.context, self.session, self.target = context, session, target
-        self.slots = threading.BoundedSemaphore(4)
+        self.slots = threading.BoundedSemaphore(8)
         port = self.server_address[1]
         self.origin = f"https://{target.address}:{port}"
         self.hosts = {f"{target.address}:{port}"}
@@ -43,7 +44,17 @@ class SetupServer(ThreadingHTTPServer):
     def process_request_thread(self, request, address):
         try:
             request.settimeout(5)
+            # A browser given a bare IP may try HTTP first. Redirect only;
+            # never serve pairing or accept settings over plaintext.
+            first = request.recv(1, socket.MSG_PEEK)
+            if first and first in b"GHPOD":
+                try:
+                    PlainRedirect(request, address, self)
+                finally:
+                    self.shutdown_request(request)
+                return
             with self.context.wrap_socket(request, server_side=True) as secure:
+                secure.settimeout(15)
                 super().process_request_thread(secure, address)
         except (OSError, ssl.SSLError):
             request.close()
@@ -55,6 +66,24 @@ class SetupServer(ThreadingHTTPServer):
         pass
 
 
+class PlainRedirect(BaseHTTPRequestHandler):
+    """No forms or session cookies over HTTP."""
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.send_response(303)
+        self.send_header("Location", self.server.origin + "/")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_HEAD = do_GET
+
+    def do_POST(self):
+        self.send_error(400, "Use the HTTPS setup address on Moss.")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -64,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Referrer-Policy", "same-origin")
         self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         for key, value in headers:
@@ -88,22 +117,37 @@ class Handler(BaseHTTPRequestHandler):
         except CookieError:
             return ""
 
-    def reject(self, status=403):
-        self.reply(status, views.result("Request rejected", "Open the setup address shown on Moss and pair again."))
+    def reject(self, status=403, message="Open the setup address shown on Moss and pair again."):
+        self.reply(status, views.result("Setup request rejected", message))
+
+    def validate_post_origin(self):
+        # Explicit foreign origins are never accepted. Opaque or missing
+        # origins are handled by the required per-session form tokens below.
+        expected = "https://" + self.headers.get("Host", "").lower()
+        origin = self.headers.get("Origin")
+        if origin not in (None, "null") and origin.lower() != expected:
+            return False
+        return self.headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site")
+
 
     def do_GET(self):
-        if not self.valid_host() or self.server.session.done:
-            return self.reject()
+        if not self.valid_host():
+            return self.reject(message="Use the exact IP address or hostname shown on Moss.")
+        if self.server.session.done:
+            return self.reject(410, "Setup expired. Restart the website on Moss.")
+
         if self.path == "/static/setup.css":
             return self.reply(200, views.CSS, "text/css; charset=utf-8")
         authorized = self.server.session.authorized(self.cookie())
         if self.path == "/":
             if authorized:
                 return self.redirect("/settings")
-            return self.reply(200, views.pairing())
-        if self.path == "/settings" and authorized:
-            return self.reply(200, views.settings(self.server.session.csrf))
-        return self.reject(404)
+            return self.reply(200, views.pairing(self.server.session.pair_nonce))
+        if self.path == "/settings":
+            if authorized:
+                return self.reply(200, views.settings(self.server.session.csrf))
+            return self.reply(403, views.pairing(self.server.session.pair_nonce, "Your browser has not kept the session cookie. Pair again or press Retry on Moss."))
+        return self.reject(404, "This page does not exist. Open the setup address shown on Moss.")
 
     def read_form(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -116,20 +160,32 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         session = self.server.session
-        if not self.valid_host() or self.headers.get("Origin") != "https://" + self.headers.get("Host", "") or session.done:
-            return self.reject()
+        if not self.valid_host():
+            return self.reject(message="Use the exact setup address shown on Moss.")
+        if session.done:
+            return self.reject(410, "Setup expired. Restart the website on Moss.")
+        if not self.validate_post_origin():
+            return self.reject(message="Cross-site request blocked. Open the setup address directly in this browser.")
         try:
             form = self.read_form()
         except (ValueError, UnicodeError, OSError):
-            return self.reject(400)
+            return self.reject(400, "Invalid form. Reload the setup page and try again.")
         if self.path == "/pair":
-            token = session.pair(form.get("code", ""))
+            if not session.valid_pair_nonce(form.get("pair_nonce", "")):
+                return self.reply(403, views.pairing(session.pair_nonce, "This form is stale. Reload the setup page and enter the current code."))
+            token = session.pair(form.get("code", "").strip())
             if token:
                 return self.redirect("/settings", (("Set-Cookie", f"MossSetup={token}; Path=/; Secure; HttpOnly; SameSite=Strict"),))
-            return self.reply(403, views.pairing("Invalid code or already paired. Restart setup on Moss if needed."))
+            if session.cookie:
+                message = "Already paired. Return to the paired browser, or press Retry on Moss for a new session."
+            elif session.done:
+                message = "Too many incorrect attempts. Press Retry on Moss for a new code."
+            else:
+                message = f"Incorrect pairing code. {5-session.attempts} attempts left."
+            return self.reply(403, views.pairing(session.pair_nonce, message))
         csrf = form.get("csrf", "")
         if not session.authorized(self.cookie(), csrf):
-            return self.reject()
+            return self.reject(message="Session or form expired. Reload the setup page, or press Retry on Moss to pair again.")
         if self.path not in ("/check", "/save"):
             return self.reject(404)
         changes = {}

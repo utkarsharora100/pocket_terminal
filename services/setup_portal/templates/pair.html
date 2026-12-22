@@ -3,8 +3,9 @@
 <p>Enter the eight-digit pairing code shown on your Raspberry Pi.</p>
 $message
 <form method="post" action="/pair">
+<input type="hidden" name="pair_nonce" value="$pair_nonce">
 <label for="code">Pairing code</label>
-<input id="code" name="code" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required autofocus>
+<input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" autocorrect="off" spellcheck="false" required autofocus>
 <button>Connect</button>
 </form>
 <p class="hint">The Pi closes this setup session after ten minutes. Verify its TLS certificate fingerprint before entering the code.</p>

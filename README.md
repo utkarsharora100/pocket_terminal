@@ -117,10 +117,17 @@ Afterwards, use Settings → PC setup → Start. On your PC on the same private 
 the displayed HTTPS address (port 8443), or the displayed .local address if
 Avahi is running. Inspect the self-signed certificate
 and compare its SHA-256 fingerprint against the one shown on the Pi. Do not
-enter credentials if the fingerprint differs. The certificate is generated
-for this temporary server, so a browser trust warning is expected.
+enter credentials if the fingerprint differs. The certificate is reused for
+the same LAN address across retries, and renewed near expiry; a browser trust
+warning is still expected the first time because the certificate is self-signed.
+Check the fingerprint before accepting a browser site exception. Do not disable
+certificate checks globally. If the browser reports a certificate date error,
+check the Pi's clock using `timedatectl status`. Plain HTTP on port 8443 only
+redirects to HTTPS; it cannot accept pairing codes or credentials.
 
-Enter the one-time eight-digit code displayed by Moss. The form configures
+Enter the one-time eight-digit code displayed by Moss. Digits are visible as
+you type. If the page is stale or already paired, press Retry on first launch
+or Stop then Start in Settings → PC setup to get a fresh session. The form configures
 LM Studio URL/model and optional authentication token, appearance, browser,
 OCR and optional legacy Spotify/YouTube credentials. Password fields are
 never prefilled; an empty field preserves the old credential, and Clear removes

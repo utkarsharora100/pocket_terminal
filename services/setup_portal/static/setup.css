@@ -26,3 +26,6 @@ summary{font-size:19px;font-weight:600;cursor:pointer}
 .diagnostics{padding-left:20px;margin-bottom:0}
 footer{text-align:center;color:#596950;font-size:13px;padding:12px 0 28px}
 @media(max-width:700px){main{padding:0 16px;margin:22px auto}.workspace{display:block}.sidebar{padding:0 0 17px}.sidebar h2{display:none}.sidebar nav{display:flex;flex-wrap:wrap;gap:0}.columns{grid-template-columns:1fr}.card{padding:19px}.pair{margin:35px auto}.top{padding:14px 16px}.brand{font-size:17px}}
+
+#code{font:600 24px/1.4 ui-monospace,monospace;letter-spacing:.18em;text-align:center;font-variant-numeric:tabular-nums}
+.pair button{width:100%}

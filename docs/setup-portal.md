@@ -11,7 +11,7 @@ The browser does not execute Moss services; it submits configuration to Moss.
 - `network.py`: chooses an active private Wi-Fi or Ethernet address, without
   changing network settings. An existing Avahi service makes the hostname
   available as a second URL.
-- `tls.py`, `session.py`, `server.py`: short-lived certificate, pairing state,
+- `tls.py`, `session.py`, `server.py`: reusable per-LAN-address certificate, short-lived pairing state,
   HTTP routing, request validation and connection limits.
 - `forms.py`, `views.py`, `templates/`, `static/`: presentation and input
   mapping, independent of service implementations.
@@ -27,10 +27,17 @@ setup or choosing Skip records onboarding completion. Retry restarts setup
 with the current LAN address; the portal remains available from Settings.
 
 The setup listener runs on the selected interface for ten minutes at most,
-requires a pairing code, then uses a Secure HttpOnly SameSite cookie and
-a CSRF token. It rejects unexpected Host/Origin headers and clients outside
-the selected subnet. It is not a public web server. Check the displayed
+requires a pairing code and a per-session pairing nonce, then uses a Secure
+HttpOnly SameSite cookie and a CSRF token. It rejects unexpected Host/Origin
+headers, cross-site form submissions and clients outside the selected subnet.
+The same-origin referrer policy preserves browser POST origins. Opaque or
+missing origins require the same unguessable form tokens; explicit foreign
+origins are always rejected. HTTP requests only receive an HTTPS redirect,
+never a settings form. It is not a public web server. Check the displayed
 certificate fingerprint before entering the pairing code or credentials.
+The certificate is reused on the same IP/hostname for up to one year,
+so retrying does not produce a different fingerprint. It remains self-signed;
+normal browser trust warnings cannot be removed without establishing trust.
 
 ## Reproduce the portal test on a computer
 
