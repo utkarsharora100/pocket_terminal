@@ -48,7 +48,7 @@ def status():
                     "\nCode: "+state["code"]+
                     ("\n"+state["hostname_url"] if state.get("hostname_url") else "")+
                     "\nVerify TLS SHA-256:\n"+state["fingerprint"]+
-                    "\nCloses after save or 10 minutes.")
+                    "\nCloses after Finish setup or 10 minutes.")
         return "Setup website starting or closing."
     result = common.read_json(RESULT, {})
     return "Setup website stopped. "+result.get("message", "Start to create a temporary pairing code.")

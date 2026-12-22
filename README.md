@@ -112,12 +112,15 @@ accept service terms or sign into third-party accounts on your behalf.
 On first launch Moss opens the setup screen automatically and starts the
 temporary website. The installer also prints its actual LAN URL and pairing
 code. If the Pi is offline, use Wi-Fi then Retry; Skip closes setup and
-remembers your choice. Saving through the website also completes onboarding.
+remembers your choice. Choose Finish setup on the website to complete onboarding.
 Afterwards, use Settings → PC setup → Start. Open the displayed LAN address
 (port 8080) in your computer browser and enter the visible pairing code.
 Basic LAN setup is HTTP; use it only on a trusted private network. It refuses
 tokens, API keys and account passwords. The setup portal expires after ten
-minutes or five failed pairing attempts, and closes once settings are saved.
+minutes or five failed pairing attempts, and closes when you select Finish setup.
+A paired browser opens the overview directly. Enter the displayed code in a
+new browser to replace the previous session without restarting Moss.
+Use the navigation to save individual sections before finishing.
 
 The account cards open Spotify, YouTube Music, Gmail, Calendar or Tasks on the
 Pi's own browser. Sign in through the provider website there. Logging into a

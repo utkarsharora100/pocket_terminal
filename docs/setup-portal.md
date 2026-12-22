@@ -28,7 +28,10 @@ with the current LAN address; the portal remains available from Settings.
 
 The default listener binds only to a private IPv4 LAN interface on HTTP
 port 8080, lasts ten minutes, and requires a pairing code, form nonce and
-session CSRF token. It permits ordinary preferences and fixed account-opening
+session CSRF token. An already paired browser redirects to the overview;
+entering the current code in a new browser rotates the session cookie and
+CSRF token. Save each settings section separately, then choose Finish setup
+to complete onboarding and close the listener. It permits ordinary preferences and fixed account-opening
 requests only; credential fields are absent and rejected server-side. HTTP
 is not encrypted: use only a trusted LAN. Authenticated AI connection tests
 require encrypted setup. No account password crosses the portal.

@@ -9,6 +9,17 @@ from . import providers
 
 ROOT=Path(__file__).resolve().parent
 CSS=(ROOT/"static"/"setup.css").read_bytes()
+ART=(ROOT/"static"/"forest.svg").read_bytes()
+SECTIONS = {
+    "overview": ("Overview", "Welcome and quick access"),
+    "accounts": ("Accounts", "Spotify, YouTube Music and Google"),
+    "ai": ("AI connection", "LM Studio server and model"),
+    "device": ("Device preferences", "Theme, handwriting and browser"),
+    "local": ("Local apps", "Weather, news and offline apps"),
+    "developer": ("Developer features", "Optional encrypted credentials"),
+    "diagnostics": ("Diagnostics", "Installed device components"),
+}
+
 
 def text(value):return escape(str(value),quote=True)
 def render(name,**data):return Template((ROOT/"templates"/(name+".html")).read_text(encoding="utf-8")).substitute(data)
@@ -47,7 +58,7 @@ def developer_panel(flags,sensitive):
                 '<p>Not needed for ordinary account login. Credentials are accepted only through encrypted setup '
                 '(SSH tunnel or HTTPS). Use the Pi terminal command <code>python3 services/main.py setup-web tunnel</code> '
                 'or <code>python3 services/main.py setup-web secure</code>.</p></section>')
-    return ('<details class="card" id="advanced"><summary>Optional developer features</summary>'
+    return ('<section class="card" id="advanced"><h2>Optional developer features</h2>'
             '<p>These are separate from the normal music websites. Configure only features you intend to use.</p>'
             '<h3>YouTube Data API · public video metadata only</h3>'
             '<p>Create a Google Cloud project and enable YouTube Data API v3. This key does not authenticate your Music account, stream audio or download protected songs.</p>'
@@ -55,17 +66,37 @@ def developer_panel(flags,sensitive):
             '<h3>Spotify Soloist · local receiver</h3><p>Requires the official architecture-compatible Soloist binary, a personal Soloist key and pairing from Spotify. Builds expire; availability is not guaranteed on every Pi OS. Not bundled.</p>'
             +secret("soloist_key","Soloist receiver key",flags["soloist_key"])+
             '<h3>Spotify Web API · developer access</h3><p>Requires a registered app and OAuth authorization for the relevant scopes. Playback controls an existing Spotify Connect device, not local audio. A manually supplied access token expires; the separate spotify_auth.py CLI supports PKCE.</p>'
-            +secret("spotify_token","Existing Web API access token (advanced)",flags["spotify_token"])+'</details>')
+            +secret("spotify_token","Existing Web API access token (advanced)",flags["spotify_token"])+'</section>')
 
-def settings(csrf,changes=None,message="",error=False,sensitive=True):
+def section_link(section):
+    return "/settings" if section == "overview" else "/settings/"+section
+
+def navigation(active):
+    links=[]
+    for key,(label,_) in SECTIONS.items():
+        current=' aria-current="page"' if active==key else ""
+        links.append(f'<a href="{section_link(key)}"{current}>{text(label)}</a>')
+    return "".join(links)
+
+def tiles():
+    return "".join(f'<a class="quick-tile" href="{section_link(key)}"><strong>{text(label)}</strong><span>{text(description)}</span><span class="tile-arrow" aria-hidden="true">→</span></a>'
+                   for key,(label,description) in SECTIONS.items() if key!="overview")
+
+def settings(csrf,changes=None,message="",error=False,sensitive=True,section="overview"):
+    if section not in SECTIONS:
+        section="overview"
     config=configuration.snapshot()
     config.update({k:v for k,v in (changes or {}).items() if k in configuration.FIELDS})
     flags=configuration.credential_flags()
     lm_token=(secret("lm_token","LM Studio token (only if Require Authentication is enabled)",flags["lm_token"])
               if sensitive else '<p class="hint">Authentication optional. Tokens can only be entered in encrypted setup.</p>')
-    transport_notice=('<p>Configuration is applied to the Raspberry Pi, not this computer.</p>' if sensitive else
-        '<p class="notice">Private LAN setup is not encrypted. Use only a trusted network. No passwords, tokens or API keys are accepted here.</p>')
-    body=render("settings",csrf=text(csrf),message=notice(message,error),endpoint=text(config["endpoint"]),model=text(config["model"]),
-                diagnostics=diagnostics(),accounts=account_cards(csrf),transport_notice=transport_notice,lm_token=lm_token,
-                advanced=developer_panel(flags,sensitive),**{k:select(k,config[k]) for k in configuration.OPTIONS})
+    transport_notice=('<p class="connection-note">Encrypted connection to your Raspberry Pi.</p>' if sensitive else
+        '<p class="notice connection-note">Private LAN setup is not encrypted. Use only a trusted network. No passwords, tokens or API keys are accepted here.</p>')
+    content=render(section,csrf=text(csrf),endpoint=text(config["endpoint"]),model=text(config["model"]),
+                diagnostics=diagnostics(),accounts=account_cards(csrf),lm_token=lm_token,tiles=tiles(),
+                advanced=developer_panel(flags,sensitive),
+                save_button='<button>Save developer settings</button>' if sensitive else '',
+                **{k:select(k,config[k]) for k in configuration.OPTIONS})
+    body=render("settings",csrf=text(csrf),message=notice(message,error),
+                navigation=navigation(section),transport_notice=transport_notice,section_content=content)
     return page(body,"Paired · Encrypted connection" if sensitive else "Paired · Local HTTP")

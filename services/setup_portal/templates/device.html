@@ -1,0 +1,7 @@
+<h1>Device preferences</h1>
+<form class="card" method="post" action="/save">
+<input type="hidden" name="csrf" value="$csrf"><input type="hidden" name="section" value="device">
+<div class="columns"><div><label for="theme">Theme</label>$theme</div><div><label for="ocr">Handwriting OCR</label>$ocr</div><div><label for="browser_engine">Browser</label>$browser_engine</div></div>
+<p class="hint">Offline OCR runs on the Pi. Online OCR uses the configured LM Studio model; select a vision-capable model. Restart Moss to apply appearance preferences.</p>
+<button>Save device settings</button>
+</form>

@@ -1,39 +1,16 @@
 <div class="workspace">
-<aside class="sidebar"><h2>Setup</h2><nav><a href="#accounts">Accounts</a><a href="#connection">AI connection</a><a href="#appearance">Device preferences</a><a href="#utilities">Local apps</a><a href="#advanced">Developer features</a><a href="#diagnostics">Diagnostics</a></nav></aside>
+<aside class="sidebar">
+<div class="side-title">Moss settings</div>
+<nav aria-label="Settings navigation">$navigation</nav>
+<form class="finish" method="post" action="/finish">
+<input type="hidden" name="csrf" value="$csrf">
+<button>Finish setup</button>
+<p>Save changes on each page before finishing.</p>
+</form>
+</aside>
 <div class="content">
-<h1>Configure Moss</h1>
 $transport_notice
 $message
-<section class="card" id="accounts">
-<h2>Accounts</h2>
-<p>Open a service on the Raspberry Pi and sign in there. Moss does not collect account passwords or copy your PC browser session.</p>
-$accounts
-</section>
-<form method="post" action="/save">
-<input type="hidden" name="csrf" value="$csrf">
-<section class="card" id="connection">
-<h2>AI connection · LM Studio</h2>
-<p>On your PC, start the LM Studio server and enable Serve on Local Network. Load a model, then enter its server address.</p>
-<label for="endpoint">LM Studio URL</label>
-<input id="endpoint" name="endpoint" type="text" placeholder="http://192.168.1.10:1234/v1" value="$endpoint" maxlength="300">
-<label for="model">Model ID</label>
-<input id="model" name="model" value="$model" placeholder="Automatic model selection" maxlength="200">
-$lm_token
-<p class="hint">An HTTP model endpoint does not encrypt prompts or tokens. Use a trusted network or HTTPS.</p>
-<button class="secondary" formaction="/check">Test AI connection</button>
-</section>
-<section class="card" id="appearance"><h2>Device preferences</h2>
-<div class="columns"><div><label for="theme">Theme</label>$theme</div><div><label for="ocr">Handwriting OCR</label>$ocr</div><div><label for="browser_engine">Browser</label>$browser_engine</div></div>
-<p class="hint">Offline OCR runs on the Pi. Online OCR uses the configured LM Studio model; select a vision-capable model.</p>
-</section>
-<section class="card" id="utilities"><h2>Local and public services</h2>
-<p><strong>Weather:</strong> choose a city in the Weather app. Open-Meteo does not require a personal key for non-commercial use.</p>
-<p><strong>News:</strong> public BBC RSS feeds, no login or key.</p>
-<p><strong>Local music, Notes, Calculator, Alarms and Terminal:</strong> run on the Pi. Wi-Fi and Bluetooth are managed in device settings.</p>
-</section>
-$advanced
-<section class="card" id="diagnostics"><h2>Device diagnostics</h2><ul class="diagnostics">$diagnostics</ul></section>
-<div class="actions"><p>Settings are applied to the Pi. Restart Moss to update appearance.</p><button>Save and close setup</button></div>
-</form>
+$section_content
 </div>
 </div>

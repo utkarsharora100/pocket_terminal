@@ -109,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         for key, value in headers:
             self.send_header(key, value)
@@ -153,14 +153,19 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path == "/static/setup.css":
             return self.reply(200, views.CSS, "text/css; charset=utf-8")
+        if self.path == "/static/forest.svg":
+            return self.reply(200, views.ART, "image/svg+xml")
         authorized = self.server.session.authorized(self.cookie())
         if self.path == "/":
             if authorized:
                 return self.redirect("/settings")
             return self.reply(200, views.pairing(self.server.session.pair_nonce))
-        if self.path == "/settings":
+        if self.path == "/settings" or self.path.startswith("/settings/"):
+            section = "overview" if self.path == "/settings" else self.path[len("/settings/"):]
+            if section not in views.SECTIONS:
+                return self.reject(404, "Unknown settings page.")
             if authorized:
-                return self.reply(200, views.settings(self.server.session.csrf,sensitive=self.server.sensitive))
+                return self.reply(200, views.settings(self.server.session.csrf, sensitive=self.server.sensitive, section=section))
             return self.reply(403, views.pairing(self.server.session.pair_nonce, "Your browser has not kept the session cookie. Pair again or press Retry on Moss."))
         return self.reject(404, "This page does not exist. Open the setup address shown on Moss.")
 
@@ -186,14 +191,16 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeError, OSError):
             return self.reject(400, "Invalid form. Reload the setup page and try again.")
         if self.path == "/pair":
+            if session.authorized(self.cookie()):
+                return self.redirect("/settings")
             if not session.valid_pair_nonce(form.get("pair_nonce", "")):
                 return self.reply(403, views.pairing(session.pair_nonce, "This form is stale. Reload the setup page and enter the current code."))
             token = session.pair(form.get("code", "").strip())
             if token:
                 secure = "; Secure" if self.server.context is not None else ""
                 return self.redirect("/settings", (("Set-Cookie", f"MossSetup={token}; Path=/; HttpOnly; SameSite=Strict{secure}"),))
-            if session.cookie:
-                message = "Already paired. Return to the paired browser, or press Retry on Moss for a new session."
+            if session.saving:
+                message = "A save is in progress. Wait a moment and retry."
             elif session.done:
                 message = "Too many incorrect attempts. Press Retry on Moss for a new code."
             else:
@@ -205,11 +212,34 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/launch":
             try:
                 message = providers.request_open(form.get("provider",""))
-                return self.reply(200,views.settings(csrf,message=message,sensitive=self.server.sensitive))
+                return self.reply(200,views.settings(csrf,message=message,sensitive=self.server.sensitive,section="accounts"))
             except (ValueError,OSError):
-                return self.reply(400,views.settings(csrf,message="Could not request that account service.",error=True,sensitive=self.server.sensitive))
+                return self.reply(400,views.settings(csrf,message="Could not request that account service.",error=True,sensitive=self.server.sensitive,section="accounts"))
+        if self.path == "/finish":
+            if not session.claim_save(self.cookie(), csrf):
+                return self.reject()
+            success = False
+            try:
+                onboarding.complete()
+                common.write_json("setup-web-result.json", {"message":"Setup complete. Restart Moss to apply all preferences."})
+                success = True
+                return self.reply(200, views.result("Setup complete", "You can close this tab. Restart Moss to apply all preferences."))
+            except OSError:
+                return self.reply(500, views.settings(csrf, message="Could not finish setup. Check Pi storage.", error=True, sensitive=self.server.sensitive))
+            finally:
+                session.release_save(success)
         if self.path not in ("/check", "/save"):
             return self.reject(404)
+        section = form.get("section", "")
+        allowed = {
+            "ai": {"endpoint", "model", "lm_token", "clear_lm_token"},
+            "device": {"theme", "ocr", "browser_engine"},
+            "developer": {"youtube_key", "soloist_key", "spotify_token", "clear_youtube_key", "clear_soloist_key", "clear_spotify_token"},
+        }
+        if section and (section not in allowed or set(form) - allowed[section] - {"csrf", "section"}):
+            return self.reject(400, "Invalid settings section or fields.")
+        if self.path == "/check" and section not in ("", "ai"):
+            return self.reject(400, "Test connection is only available on the AI page.")
         changes = {}
         try:
             changes, replacements = forms.decode(form)
@@ -225,12 +255,15 @@ class Handler(BaseHTTPRequestHandler):
                     error = False
                 except (OSError, ValueError, KeyError, TypeError):
                     message, error = "Could not connect to LM Studio. Check its server, URL and token.", True
-                return self.reply(200, views.settings(csrf, changes, message+(" Re-enter any new credentials before saving." if self.server.sensitive else ""), error,sensitive=self.server.sensitive))
+                return self.reply(200, views.settings(csrf, changes, message+(" Re-enter any new credentials before saving." if self.server.sensitive else ""), error,sensitive=self.server.sensitive,section="ai"))
             if not session.claim_save(self.cookie(), csrf):
                 return self.reject()
             success = False
             try:
                 configuration.update(changes, replacements)
+                if section:
+                    self.reply(200, views.settings(csrf, message="Settings saved.", sensitive=self.server.sensitive, section=section))
+                    return
                 success = True
                 try:
                     onboarding.complete()
@@ -244,6 +277,6 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 session.release_save(success)
         except ValueError as exc:
-            self.reply(400, views.settings(csrf, changes, str(exc), True,sensitive=self.server.sensitive))
+            self.reply(400, views.settings(csrf, changes, str(exc), True,sensitive=self.server.sensitive,section=section or "overview"))
         except OSError:
-            self.reply(500, views.settings(csrf, changes, "Could not write configuration. Check Pi storage.", True,sensitive=self.server.sensitive))
+            self.reply(500, views.settings(csrf, changes, "Could not write configuration. Check Pi storage.", True,sensitive=self.server.sensitive,section=section or "overview"))

@@ -26,7 +26,7 @@ class PairingSession:
 
     def pair(self,code):
         with self.lock:
-            if self.done or self.cookie:return None
+            if self.done or self.saving:return None
             if not hmac.compare_digest(code.encode(),self.code.encode()):
                 self.attempts+=1
                 if self.attempts>=5:self.closed=True

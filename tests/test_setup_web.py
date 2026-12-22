@@ -78,9 +78,9 @@ class SetupWebTest(unittest.TestCase):
                     self.assertIn("4 attempts left",wrong.exception.read().decode())
                     # Browsers with privacy policies may send a null Origin.
                     body=request("/pair",{"code":"12345678","pair_nonce":nonce},headers={"Origin":"null"})
-                    self.assertIn("LM Studio URL",body)
+                    self.assertIn("Welcome to Moss",body)
                     self.assertIn("value=\""+session.csrf+"\"",body)
-                    self.assertIn("LM Studio URL",request("/settings"))
+                    self.assertIn("LM Studio URL",request("/settings/ai"))
                     self.assertTrue(next(iter(cookies)).secure)
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":"bad","theme":"Rain"},False)
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"Rain"},headers={"Origin":"https://evil.example"})
@@ -140,7 +140,7 @@ class SetupWebTest(unittest.TestCase):
                     with opener.open(server.origin,timeout=5) as response:
                         page=response.read().decode()
                     nonce=re.search(r'name="pair_nonce" value="([^"]+)"',page).group(1)
-                    self.assertIn("LM Studio URL",post("/pair",{"code":"12345678","pair_nonce":nonce}))
+                    self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":nonce}))
                     self.assertIn("Settings saved",post("/save",{"csrf":session.csrf,"theme":"Rain"}))
                     self.assertEqual(configuration.snapshot()["theme"],"Rain")
                     self.assertFalse(onboarding.pending())
@@ -169,7 +169,34 @@ class SetupWebTest(unittest.TestCase):
                     body=post("/pair",{"code":"12345678","pair_nonce":nonce})
                     self.assertIn("Local HTTP",body)
                     self.assertIn("YouTube Music",body)
-                    self.assertIn("Google Calendar",body)
+                    def get(route, client=None):
+                        with (client or opener).open(server.origin+route,timeout=5) as r:return r.read().decode()
+                    self.assertIn("Google Calendar",get("/settings/accounts"))
+                    original=session.cookie
+                    self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":"stale"}))
+                    self.assertEqual(session.cookie,original)
+                    previous=opener
+                    opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+                    with self.assertRaises(urllib.error.HTTPError):get("/settings")
+                    page=get("/")
+                    nonce=re.search(r'name="pair_nonce" value="([^"]+)"',page).group(1)
+                    with self.assertRaises(urllib.error.HTTPError):post("/pair",{"code":"bad","pair_nonce":nonce})
+                    self.assertEqual(session.cookie,original)
+                    self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":nonce}))
+                    self.assertNotEqual(session.cookie,original)
+                    with self.assertRaises(urllib.error.HTTPError):get("/settings",previous)
+                    for section in ("overview","accounts","ai","device","local","developer","diagnostics"):
+                        page=get("/settings/"+section)
+                        self.assertEqual(page.count('aria-current="page"'),1)
+                        self.assertNotIn('name="lm_token"',page)
+                        self.assertNotIn('name="youtube_key"',page)
+                        self.assertNotIn('name="spotify_token"',page)
+                    with opener.open(server.origin+"/static/forest.svg",timeout=5) as art:
+                        self.assertEqual(art.headers.get_content_type(),"image/svg+xml")
+                        self.assertIn(b"<svg",art.read())
+                    with self.assertRaises(urllib.error.HTTPError) as invalid:
+                        get("/settings/nonexistent")
+                    self.assertEqual(invalid.exception.code,404)
                     self.assertNotIn('name="lm_token"',body)
                     self.assertNotIn('name="youtube_key"',body)
                     self.assertNotIn('name="spotify_token"',body)
@@ -180,8 +207,13 @@ class SetupWebTest(unittest.TestCase):
                         post("/launch",{"csrf":session.csrf,"provider":"https://evil.example"})
                     self.assertIn("Requested YouTube Music",post("/launch",{"csrf":session.csrf,"provider":"youtube"}))
                     self.assertEqual((pathlib.Path(temp)/"account-open.txt").read_text(),"https://music.youtube.com/\n")
-                    self.assertIn("Settings saved",post("/save",{"csrf":session.csrf,"theme":"Rain"}))
+                    self.assertIn("Settings saved",post("/save",{"csrf":session.csrf,"section":"device","theme":"Rain"}))
                     self.assertEqual(configuration.snapshot()["theme"],"Rain")
+                    self.assertTrue(onboarding.pending())
+                    self.assertFalse(session.done)
+                    self.assertIn("Google Calendar",get("/settings/accounts"))
+                    self.assertIn("Setup complete",post("/finish",{"csrf":session.csrf}))
+                    self.assertFalse(onboarding.pending())
                 finally:
                     server.shutdown();worker.join()
 
