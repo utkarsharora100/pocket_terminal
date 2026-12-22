@@ -19,7 +19,7 @@ for package in $(grep -vE '^[[:space:]]*(#|$)' tools/runtime-packages.txt); do
 done
 if [ -n "$missing" ]; then
     sudo apt-get -o Acquire::Retries=3 update
-    sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends $missing
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends $missing
 fi
 git submodule update --init --recursive
 sh tools/install_lgpio.sh

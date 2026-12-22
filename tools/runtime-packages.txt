@@ -7,3 +7,6 @@ network-manager
 iproute2
 iw
 ca-certificates
+aircrack-ng
+tcpdump
+tshark

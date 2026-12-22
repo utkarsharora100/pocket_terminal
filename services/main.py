@@ -4,6 +4,8 @@ import platform
 import shutil
 import sys
 
+import capture
+import radio_tools
 import bluetooth
 import gadgets
 import radio
@@ -13,7 +15,7 @@ from configuration import set_setting, get_setting
 
 def diagnostics():
     lines = [platform.system() + " " + platform.machine(), "Kernel: " + platform.release()]
-    for program in ("iw", "nmcli", "bluetoothctl", "nexutil"):
+    for program in ("iw", "nmcli", "bluetoothctl", "nexutil", "airmon-ng", "airodump-ng", "tcpdump", "tshark"):
         lines.append(program + ": " + ("available" if shutil.which(program) else "not installed"))
     return "\n".join(lines)
 
@@ -21,6 +23,7 @@ def diagnostics():
 def main():
     actions = {"setup-status": diagnostics, "devices": gadgets.devices,
                "wifi": wifi.call, "bluetooth": bluetooth.call, "radio": radio.call,
+               "radio-tools": radio_tools.call, "capture": capture.call,
                "set": set_setting, "get": get_setting}
     if len(sys.argv) < 2 or sys.argv[1] not in actions:
         raise ValueError("Unknown service action.")

@@ -75,8 +75,10 @@ static void keyboard_test(lv_display_t *d){
 
 static lv_obj_t *find_button(lv_obj_t *root,const char *text){
     if(lv_obj_check_type(root,&lv_button_class)){
-        lv_obj_t *label=lv_obj_get_child(root,0);
-        if(label&&lv_obj_check_type(label,&lv_label_class)&&!strcmp(lv_label_get_text(label),text))return root;
+        for(uint32_t j=0;j<lv_obj_get_child_count(root);j++){
+            lv_obj_t *label=lv_obj_get_child(root,j);
+            if(label&&lv_obj_check_type(label,&lv_label_class)&&!strcmp(lv_label_get_text(label),text))return root;
+        }
     }
     for(uint32_t i=0;i<lv_obj_get_child_count(root);i++){
         lv_obj_t *button=find_button(lv_obj_get_child(root,i),text);
@@ -116,7 +118,23 @@ int main(void){
     assert(lv_obj_get_child_count(ui_body())==4);snapshot("tests/home.pgm");
     for(int i=APP_RADIO;i<APP_COUNT;i++){
         ui_open(i);assert(ui_current()==(app_id)i);lv_refr_now(d);
-        if(i==APP_RADIO)assert(find_button(ui_body(),"Interfaces")&&find_button(ui_body(),"Modes")&&find_button(ui_body(),"Driver"));
+        if(i==APP_RADIO){
+            assert(find_button(ui_body(),"Adapter")&&find_button(ui_body(),"Capture")&&find_button(ui_body(),"Archive")&&find_button(ui_body(),"Tools"));
+            snapshot("tests/radio_home.pgm");
+            lv_obj_send_event(find_button(ui_body(),"Capture"),LV_EVENT_CLICKED,NULL);
+            lv_refr_now(d);snapshot("tests/radio_after_click.pgm");
+            assert(find_button(ui_body(),"Configure")&&find_button(ui_body(),"Start")&&find_button(ui_body(),"Stop"));
+            lv_obj_send_event(find_button(ui_body(),"Configure"),LV_EVENT_CLICKED,NULL);
+            lv_refr_now(d);snapshot("tests/radio_config.pgm");
+            assert(find_button(ui_body(),"Pick adapter")&&find_button(ui_body(),"Lab BSSID")&&find_button(ui_body(),"PCAP"));
+            lv_area_t a;lv_obj_get_coords(find_button(ui_body(),"PCAP"),&a);assert(a.y2<122);
+            lv_obj_send_event(find_button(ui_body(),"<"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+            lv_obj_send_event(find_button(ui_body(),"Start"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+            assert(find_button(ui_body(),"Confirm")&&find_button(ui_body(),"Cancel"));
+            assert(!service_busy());
+            lv_obj_send_event(find_button(ui_body(),"Cancel"),LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+            assert(find_button(ui_body(),"Start"));
+        }
         ui_open(APP_HOME);lv_refr_now(d);
     }
     wireless_test(d);keyboard_test(d);
