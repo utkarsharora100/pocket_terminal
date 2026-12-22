@@ -27,8 +27,8 @@ def browser_token():
         return stored["token"]
 def browser_engine():
     preferred=config().get("browser_engine","auto")
-    if preferred in ("auto","wpe") and not wpe_problem():return "wpe"
     if preferred in ("auto","chromium") and not chromium_problem():return "chromium"
+    if preferred in ("auto","wpe") and not wpe_problem():return "wpe"
     return None
 
 def engine_failure():
@@ -91,12 +91,18 @@ def ensure_browser():
 
 def _ensure_browser():
     state=existing_bridge()
-    if state:return state
+    if state:
+        preferred=config().get("browser_engine","auto")
+        if preferred=="auto" or state["engine"]==preferred:return state
+        _stop_browser()
     if not importlib.util.find_spec("PIL"):raise RuntimeError("Browser needs Pillow. Install python3-pil in the Pi environment running Moss.")
     engine=browser_engine()
     if not engine:raise RuntimeError(engine_failure())
     args=[sys.executable,str(ROOT/"browser_bridge.py"),"--engine",engine,"--port",str(BRIDGE_PORT)]
-    if engine=="chromium":args+=["--executable",shutil.which("chromium") or shutil.which("chromium-browser")]
+    if engine=="chromium":
+        profile=STATE/"chromium-profile"
+        profile.mkdir(mode=0o700,exist_ok=True)
+        args+=["--executable",shutil.which("chromium") or shutil.which("chromium-browser"),"--profile",str(profile)]
     env=dict(os.environ,MOSS_BROWSER_TOKEN=browser_token())
     with (STATE/"browser.log").open("ab") as log:
         proc=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=log,stderr=log,env=env,start_new_session=True)
@@ -164,7 +170,10 @@ def setup_browser(action,value=""):
 def status():
     import platform
     parts=[platform.system()+" "+platform.machine(),"Browser engine: "+(browser_engine() or "not installed")]
-    for label,cmd in (("Audio","mpv"),("Spotify","soloist"),("Wi-Fi","nmcli"),("Bluetooth","bluetoothctl"),("OCR","tesseract")):
+    for label,cmd in (("Audio","mpv"),("Wi-Fi","nmcli"),("Bluetooth","bluetoothctl"),("OCR","tesseract")):
         parts.append(label+": "+("installed" if shutil.which(cmd) else "missing"))
-    parts.append("YouTube display: "+("graphical session" if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") else "external display / graphical session needed"))
+    import math_ink
+    try:math_ink.installation();parts.append("Math handwriting: ready")
+    except RuntimeError:parts.append("Math handwriting: missing")
+    parts.append("Symbolic math: "+("ready" if importlib.util.find_spec("sympy") else "missing"))
     return "\n".join(parts)

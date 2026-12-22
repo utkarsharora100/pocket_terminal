@@ -81,6 +81,7 @@ static void forward(lv_event_t *e){(void)e;action("forward","");}
 static void menu_reload(lv_event_t *e){ui_open(APP_BROWSER);reload(e);}
 static void menu_forward(lv_event_t *e){ui_open(APP_BROWSER);forward(e);}
 static void menu_submit(lv_event_t *e){ui_open(APP_BROWSER);submit(e);}
+static void menu_view(lv_event_t *e){(void)e;ui_open(APP_BROWSER);action("view","");}
 static void menu_zoom(lv_event_t *e){(void)e;ui_open(APP_BROWSER);action("zoom","");}
 static void menu_horizontal(lv_event_t *e){const char *amount=lv_event_get_user_data(e);ui_open(APP_BROWSER);action("scroll_x",amount);}
 static void close_browser(lv_event_t *e){(void)e;ui_open(APP_BROWSER);ui_request("web","smart","close","");}
@@ -119,9 +120,10 @@ void browser_menu(void){
         ui_button(ui_body(),"Reload",3,32,80,28,menu_reload,NULL);
         ui_button(ui_body(),"Forward",85,32,80,28,menu_forward,NULL);
         ui_button(ui_body(),"Enter",167,32,80,28,menu_submit,NULL);
-        ui_button(ui_body(),"Left",3,65,80,30,menu_horizontal,"-80");
-        ui_button(ui_body(),"Fit",85,65,80,30,menu_zoom,NULL);
-        ui_button(ui_body(),"Right",167,65,80,30,menu_horizontal,"80");
+        ui_button(ui_body(),"Left",3,65,60,30,menu_horizontal,"-80");
+        ui_button(ui_body(),"Fit",65,65,60,30,menu_zoom,NULL);
+        ui_button(ui_body(),"Right",127,65,60,30,menu_horizontal,"80");
+        ui_button(ui_body(),"View",189,65,58,30,menu_view,NULL);
     }else{
         ui_label(ui_body(),"Choose how websites are displayed.",4,32,242,34);
         ui_button(ui_body(),"Reload",4,70,75,25,menu_reload,NULL);

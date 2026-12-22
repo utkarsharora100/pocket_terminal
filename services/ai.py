@@ -5,7 +5,7 @@ def complete(messages, maximum=700):
     endpoint=c.get("endpoint","").rstrip("/")
     if not endpoint: raise ValueError("Set LM Studio URL in Settings first (http://PC-IP:1234/v1).")
     if not endpoint.endswith("/v1"): endpoint+="/v1"
-    token=os.environ.get("MOSS_LM_TOKEN")
+    token=os.environ.get("MOSS_LM_TOKEN") or read_json("connection-secrets.json",{}).get("lm_token")
     model=c.get("model","")
     if not model:
         raw,_,_=request(endpoint+"/models",token=token)
@@ -34,6 +34,6 @@ def check_models():
     endpoint=config().get("endpoint","").rstrip("/")
     if not endpoint:raise ValueError("Set the LM Studio URL in Settings.")
     if not endpoint.endswith("/v1"):endpoint+="/v1"
-    raw,_,_=request(endpoint+"/models",token=os.environ.get("MOSS_LM_TOKEN"),timeout=8)
+    raw,_,_=request(endpoint+"/models",token=os.environ.get("MOSS_LM_TOKEN") or read_json("connection-secrets.json",{}).get("lm_token"),timeout=8)
     models=json.loads(raw).get("data",[])
     return "LM Studio reachable.\n"+"\n".join(str(m["id"]) for m in models) if models else "LM Studio reachable; no loaded models."

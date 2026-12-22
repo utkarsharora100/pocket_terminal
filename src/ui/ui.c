@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "assets.h"
+#include "apps.h"
 #include "process.h"
 #include <stdio.h>
 #include <string.h>
@@ -46,14 +47,19 @@ lv_obj_t *ui_button(lv_obj_t *parent,const char *text,int x,int y,int w,int h,lv
     return o;
 }
 static void go(lv_event_t *e){ui_open((app_id)(intptr_t)lv_event_get_user_data(e));}
+static unsigned home_page;
+static void change_home(lv_event_t *e){(void)e;home_page=1-home_page;ui_open(APP_HOME);}
 static void show_home(void){
-    for(int i=APP_GADGETS;i<=APP_SETTINGS;i++){
-        const app_entry *a=entry(i);int j=i-1;
+    int start=home_page?APP_SETTINGS:APP_GADGETS;
+    int end=home_page?APP_COUNT:APP_SETTINGS;
+    for(int i=start;i<end;i++){
+        const app_entry *a=entry(i);int j=i-start;
         lv_obj_t *tile=ui_button(body,"",(j%4)*62+2,(j/4)*50+1,60,48,go,(void*)(intptr_t)i);
         lv_obj_set_style_border_width(tile,0,0);
         lv_obj_t *im=lv_image_create(tile);lv_image_set_src(im,a->icon);lv_obj_align(im,LV_ALIGN_TOP_MID,0,-1);
         lv_obj_t *label=ui_label(tile,a->name,0,29,58,18);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
     }
+    ui_button(body,home_page?"Back":"More",188,51,60,48,change_home,NULL);
 }
 void ui_status(const char *text){
     lv_obj_set_style_text_font(status,&moss_hand,0);lv_label_set_text(status,text?text:"");
@@ -188,6 +194,6 @@ void ui_poll(void){
         last_minute=tm.tm_min;online=has_network();if(!mood_pending&&!service_busy()){lv_obj_set_style_text_font(status,&lv_font_montserrat_12,0);lv_label_set_text(status,online?LV_SYMBOL_WIFI:"-");}char timebuf[8];strftime(timebuf,sizeof(timebuf),"%H:%M",&tm);lv_label_set_text(clock_label,timebuf);
     }
     if(terminal_poll()&&current==APP_TERMINAL)ui_output(terminal_text());
-    player_active();
+    player_active();alarm_poll();
 }
-void ui_shutdown(void){service_cancel();terminal_close();player_stop();}
+void ui_shutdown(void){alarm_shutdown();service_cancel();terminal_close();player_stop();}

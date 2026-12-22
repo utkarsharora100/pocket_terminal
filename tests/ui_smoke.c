@@ -4,6 +4,7 @@
 #include "apps.h"
 #include "browser_history.h"
 #include "browser_view.h"
+#include "web_portal.h"
 #include "network_settings.h"
 #include "ink_pad.h"
 #include "lvgl/src/widgets/buttonmatrix/lv_buttonmatrix_private.h"
@@ -146,11 +147,11 @@ static void music_test(lv_display_t *d){
     lv_obj_t *spotify=find_button(ui_body(),"Spotify");assert(spotify);
     lv_obj_send_event(spotify,LV_EVENT_CLICKED,NULL);
     lv_refr_now(d);snapshot("tests/music_provider.pgm");
-    assert(find_button(ui_body(),"Search")&&find_button(ui_body(),"Saved"));
+    assert(find_button(ui_body(),"Search")&&find_button(ui_body(),"Sign in")&&find_button(ui_body(),"Library"));
     FILE *f=fopen(service_path("music-saved.json"),"w");assert(f);
     fputs("[{\"provider\":\"soloist\",\"id\":\"spotify:track:abc123\",\"title\":\"Forest Song\",\"artist\":\"Artist\"},{\"provider\":\"soloist\",\"id\":\"spotify:track:def456\",\"title\":\"Rain Song\",\"artist\":\"Other Artist\"}]",f);
     fclose(f);
-    lv_obj_send_event(find_button(ui_body(),"Saved"),LV_EVENT_CLICKED,NULL);
+    music_menu();lv_refr_now(d);lv_obj_t *older=find_button(ui_body(),"Older saves");assert(older);lv_obj_send_event(older,LV_EVENT_CLICKED,NULL);
     for(int i=0;i<200&&service_busy();i++){usleep(10000);ui_poll();}
     assert(!service_busy());lv_refr_now(d);
     lv_obj_t *play=find_button(ui_body(),"Play"),*remove=find_button(ui_body(),"Remove");
@@ -158,7 +159,7 @@ static void music_test(lv_display_t *d){
     lv_area_t a,b;lv_obj_get_coords(play,&a);lv_obj_get_coords(remove,&b);
     assert(a.x2<b.x1&&b.x2<250&&a.y1>=50&&b.y2<122);
     snapshot("tests/music_saved.pgm");
-    puts("PASS: native Spotify saved list, search navigation and non-overlapping controls.");
+    puts("PASS: key-free Spotify navigation and legacy saved list.");
 }
 
 static void browser_frame_test(lv_display_t *d){
@@ -183,6 +184,25 @@ static void browser_frame_test(lv_display_t *d){
     assert(frame[90*32+20/8]&(1<<(7-20%8)));
     snapshot("tests/browser_frame.pgm");
     puts("PASS: native 250x78 page pixels, no reader labels, no clipping.");
+}
+static void alarm_test(lv_display_t *d){
+    ui_open(APP_ALARM);lv_refr_now(d);
+    lv_obj_t *add=find_button(ui_body(),"Add alarm");assert(add);
+    lv_obj_send_event(add,LV_EVENT_CLICKED,NULL);
+    lv_obj_t *modal=lv_obj_get_child(lv_screen_active(),-1);
+    lv_obj_t *editor=lv_obj_get_child(modal,3),*kb=lv_obj_get_child(modal,4);
+    lv_textarea_set_text(editor,"06:42");lv_obj_send_event(kb,LV_EVENT_READY,NULL);
+    lv_refr_now(d);
+    FILE *f=fopen(service_path("alarms.txt"),"r");assert(f);
+    int minute=-1;assert(fscanf(f,"%d",&minute)==1&&minute==402);fclose(f);
+    lv_obj_t *remove=find_button(ui_body(),"Remove");assert(remove);
+    lv_obj_send_event(remove,LV_EVENT_CLICKED,NULL);lv_refr_now(d);
+    f=fopen(service_path("alarms.txt"),"r");assert(f&&fgetc(f)==EOF);fclose(f);
+    char url[100];
+    assert(portal_url(url,sizeof(url),"https://example.com/search/","rain & trees"));
+    assert(!strcmp(url,"https://example.com/search/rain%20%26%20trees"));
+    assert(!portal_url(url,6,"https://example.com/","x"));
+    puts("PASS: persistent daily alarm add/remove and encoded music search.");
 }
 static void math_test(lv_display_t *d){
     ui_open(APP_MATH);lv_refr_now(d);
@@ -215,6 +235,9 @@ int main(void){
     lv_init();lv_display_t *d=lv_display_create(250,122);lv_display_set_color_format(d,LV_COLOR_FORMAT_I1);
     lv_display_set_buffers(d,buf,NULL,sizeof(buf),LV_DISPLAY_RENDER_MODE_PARTIAL);lv_display_set_flush_cb(d,flush);
     ui_init();ui_poll();lv_refr_now(d);snapshot("tests/home.pgm");assert(ui_current()==APP_HOME);
+    lv_obj_t *more=find_button(ui_body(),"More");assert(more);
+    lv_obj_send_event(more,LV_EVENT_CLICKED,NULL);lv_refr_now(d);snapshot("tests/home_more.pgm");
+    lv_obj_t *backpage=find_button(ui_body(),"Back");assert(backpage);lv_obj_send_event(backpage,LV_EVENT_CLICKED,NULL);lv_refr_now(d);
     int count=0;
     for(int i=APP_GADGETS;i<APP_COUNT;i++){
         ui_open(i);assert(ui_current()==(app_id)i);lv_refr_now(d);count++;
@@ -246,6 +269,7 @@ int main(void){
     browser_frame_test(d);
     music_test(d);
     math_test(d);
+    alarm_test(d);
     puts("PASS: five setup pages and back navigation, browser and music provider menus.");
     lv_font_glyph_dsc_t glyph={0};assert(lv_font_get_glyph_dsc(&moss_hand,&glyph,'M',0));assert(glyph.box_w>0);
     ui_shutdown();lv_deinit();printf("PASS: %d mini-apps, %d navigation transitions, %u flush callbacks and real handwriting glyph.\n",count,count*2,flushes);

@@ -4,7 +4,6 @@ No Playwright bundle, Selenium driver, desktop, or remote PC is required.
 import base64
 import json
 import pathlib
-import re
 import shutil
 import subprocess
 import tempfile
@@ -29,7 +28,9 @@ class ChromiumCDP:
             directory = pathlib.Path(profile).resolve()
             directory.mkdir(parents=True, exist_ok=True)
             port_file = directory / "DevToolsActivePort"
-            port_file.unlink(missing_ok=True)
+            # Chromium owns its profile and debug port file; a stale file must
+            # not redirect us to an unrelated renderer. Wait for a new write.
+            old_mtime=port_file.stat().st_mtime_ns if port_file.exists() else None
             print("Chromium: launching local headless renderer", flush=True)
             self.proc = subprocess.Popen([
                 executable, "--headless", "--disable-gpu", "--disable-dev-shm-usage",
@@ -42,6 +43,8 @@ class ChromiumCDP:
                 if self.proc.poll() is not None:
                     raise RuntimeError("Chromium exited. Check browser.log.")
                 try:
+                    if old_mtime is not None and port_file.stat().st_mtime_ns==old_mtime:
+                        time.sleep(.2);continue
                     port = int(port_file.read_text().splitlines()[0])
                     with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1) as response:
                         targets = json.load(response)
@@ -54,14 +57,6 @@ class ChromiumCDP:
             else:
                 raise RuntimeError("Chromium DevTools did not become ready within 20 seconds.")
             self.call("Page.enable")
-            # A mobile user agent avoids forcing desktop-only layouts on the
-            # small screen; retain a 1:1 CSS-pixel logical viewport.
-            version=self.call("Browser.getVersion")
-            match=re.search(r"(?:HeadlessChrome|Chrome)/([0-9.]+)",version.get("product",""))
-            self.mobile_ua=""
-            if match:
-                ua="Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"+match.group(1)+" Mobile Safari/537.36"
-                self.mobile_ua=ua
             self.set_viewport(WIDTH,HEIGHT)
             self.call("Page.bringToFront")
             print("Chromium: DevTools connected", flush=True)
@@ -110,8 +105,6 @@ class ChromiumCDP:
 
     def set_viewport(self,width,height):
         self.call("Emulation.setDeviceMetricsOverride",width=width,height=height,deviceScaleFactor=1,mobile=False)
-        # Media sites may require a desktop browser for their web player.
-        self.call("Network.setUserAgentOverride",userAgent=self.mobile_ua if width==WIDTH else "")
         self.width,self.height=width,height
 
     def current_url(self):return self.evaluate("location.href")
@@ -198,7 +191,11 @@ class ChromiumCDP:
     def close(self):
         try:
             if self.ws:
-                try: self.ws.close()
+                try:
+                    if self.proc and self.proc.poll() is None:
+                        try:self.call("Browser.close")
+                        except Exception:pass
+                    self.ws.close()
                 finally: self.ws = None
         finally:
             if self.proc:

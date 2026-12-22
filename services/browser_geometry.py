@@ -8,9 +8,12 @@ VIEW_WIDTH = 320
 VIEW_HEIGHT = 240
 MEDIA_WIDTH = MEDIA_HEIGHT = 200
 
-def viewport_for_url(url):
+def is_media_url(url):
     host = (urlsplit(url).hostname or "").lower().rstrip(".")
-    if any(host == domain or host.endswith("."+domain) for domain in ("youtube.com","youtu.be","spotify.com")):
+    return any(host == domain or host.endswith("."+domain) for domain in ("youtube.com","youtu.be","spotify.com"))
+
+def viewport_for_url(url):
+    if is_media_url(url):
         return MEDIA_WIDTH,MEDIA_HEIGHT
     return VIEW_WIDTH,VIEW_HEIGHT
 

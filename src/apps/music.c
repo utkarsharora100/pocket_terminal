@@ -2,6 +2,7 @@
 #include "apps.h"
 #include "process.h"
 #include "assets.h"
+#include "web_portal.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -12,7 +13,7 @@ static char local_tracks[MAX_TRACKS][512];
 typedef struct {char id[128],title[241],artist[241];} catalog_track;
 static catalog_track results[MAX_TRACKS];
 static lv_obj_t *track_list;
-static bool showing_saved;
+
 
 static void play(const char *path){
     if(player_play(path)){
@@ -57,25 +58,28 @@ static void library(lv_event_t *e){(void)e;clear_list();ui_request_cb(library_re
 static void download_url(const char *url){ui_request("music-download",url,NULL,NULL);}
 static void download(lv_event_t *e){(void)e;ui_open(APP_MUSIC);ui_prompt("Audio download URL","https://",false,download_url);}
 
-static void remote_result(bool ok,const char *text){
-    ui_status(ok?"OK":"!");
-    if(ok&&track_list)ui_output_clear();else ui_output(text);
-}
-static void remote_play(const char *uri){
-    player_stop();ui_request_cb(remote_result,provider,"play",uri,NULL);
-}
-static void remote_enter(lv_event_t *e){
-    (void)e;ui_open(APP_MUSIC);
-    ui_prompt(!strcmp(provider,"youtube")?"Video ID or URL":"Spotify URI","",false,remote_play);
-}
-static void remote_command(lv_event_t *e){ui_request_cb(remote_result,provider,lv_event_get_user_data(e),NULL,NULL);}
-static void menu_command(lv_event_t *e){ui_open(APP_MUSIC);remote_command(e);}
+static bool youtube(void){return !strcmp(provider,"youtube");}
 static void select_provider(lv_event_t *e){provider=lv_event_get_user_data(e);ui_open(APP_MUSIC);}
-static void volume(const char *value){ui_request(provider,"volume",value,NULL);}
-static void volume_prompt(lv_event_t *e){(void)e;ui_open(APP_MUSIC);ui_prompt("Volume 0-100","50",false,volume);}
+static void open_music_web(lv_event_t *e){
+    (void)e;browser_open_url(youtube()?"https://music.youtube.com":"https://open.spotify.com");
+}
+static void sign_in(lv_event_t *e){
+    (void)e;browser_open_url(youtube()?"https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com%2F":"https://accounts.spotify.com/login");
+}
+static void account_library(lv_event_t *e){
+    (void)e;browser_open_url(youtube()?"https://music.youtube.com/library":"https://open.spotify.com/collection/tracks");
+}
 static void result_play(lv_event_t *e){
     const catalog_track *item=lv_event_get_user_data(e);
-    remote_play(item->id);
+    const char *id=item->id;
+    char url[2048];
+    if(!youtube()){
+        const char *prefix="spotify:track:";
+        if(strncmp(id,prefix,strlen(prefix))){ui_output("Invalid saved track.");return;}
+        id+=strlen(prefix);
+    }
+    if(!portal_url(url,sizeof(url),youtube()?"https://music.youtube.com/watch?v=":"https://open.spotify.com/track/",id)){ui_output("Invalid saved track.");return;}
+    browser_open_url(url);
 }
 static void catalog_result(bool ok,const char *text);
 static void removed(bool ok,const char *text){
@@ -85,9 +89,7 @@ static void removed(bool ok,const char *text){
 static void result_save(lv_event_t *e){
     if(service_busy()){ui_status("Wait");return;}
     const catalog_track *item=lv_event_get_user_data(e);
-    if(showing_saved){ui_request_cb(removed,"music-catalog","remove",provider,item->id);return;}
-    char row[620];snprintf(row,sizeof(row),"%s\t%s\t%s",item->id,item->title,item->artist);
-    ui_request_cb(remote_result,"music-catalog","save",provider,row);
+    ui_request_cb(removed,"music-catalog","remove",provider,item->id);
 }
 static bool parse_track(const char *line,size_t n,catalog_track *item){
     const char *a=memchr(line,'\t',n);
@@ -113,7 +115,7 @@ static void catalog_result(bool ok,const char *text){
             lv_obj_t *artist=ui_label(list,results[i].artist,2,y+17,142,17);
             lv_obj_set_style_text_font(artist,&lv_font_montserrat_12,0);
             ui_button(list,"Play",146,y+3,45,29,result_play,&results[i]);
-            ui_button(list,showing_saved?"Remove":"Save",193,y+3,48,29,result_save,&results[i]);
+            ui_button(list,"Remove",193,y+3,48,29,result_save,&results[i]);
             i++;
         }
         p+=n;if(*p)p++;
@@ -123,31 +125,31 @@ static void catalog_result(bool ok,const char *text){
 }
 static void search_text(const char *query){
     if(service_busy()){ui_status("Wait");return;}
-    showing_saved=false;clear_list();ui_request_cb(catalog_result,"music-catalog","search",provider,query);
+    if(!*query)return;
+    char url[2048];
+    if(!portal_url(url,sizeof(url),youtube()?"https://music.youtube.com/search?q=":"https://open.spotify.com/search/",query)){ui_output("Search is too long.");return;}
+    browser_open_url(url);
 }
 static void search(lv_event_t *e){(void)e;ui_prompt("Song or artist","",false,search_text);}
 static void saved(lv_event_t *e){
     (void)e;if(service_busy()){ui_status("Wait");return;}
-    showing_saved=true;clear_list();ui_request_cb(catalog_result,"music-catalog","saved",provider,NULL);
+    ui_open(APP_MUSIC);clear_list();ui_request_cb(catalog_result,"music-catalog","saved",provider,NULL);
 }
 
 void music_open(void){
-    track_list=NULL;showing_saved=false;
+    track_list=NULL;
     if(strcmp(provider,"local")){
-        ui_button(ui_body(),"Search",2,2,61,25,search,NULL);
-        ui_button(ui_body(),"Saved",65,2,61,25,saved,NULL);
-        ui_button(ui_body(),"Pause",128,2,60,25,remote_command,"pause");
-        ui_button(ui_body(),"Next",190,2,58,25,remote_command,"next");
-        ui_output(!strcmp(provider,"youtube")?"Find music videos. Play using the visible YouTube player. Save adds to your list.":"Find songs and artists on Spotify. Play on your paired Pi. Save adds to your list.");
+        ui_button(ui_body(),"Open",2,2,61,25,open_music_web,NULL);
+        ui_button(ui_body(),"Search",65,2,61,25,search,NULL);
+        ui_button(ui_body(),"Library",128,2,60,25,account_library,NULL);
+        ui_button(ui_body(),"Sign in",190,2,58,25,sign_in,NULL);
+        ui_output(youtube()?"YouTube Music: browse, play and manage your library on the website.":"Spotify: browse, play and manage your library on the website.");
         return;
     }
     ui_button(ui_body(),"Play",2,2,61,25,enter,NULL);ui_button(ui_body(),"Pause",65,2,61,25,pause,NULL);
     ui_button(ui_body(),"Stop",128,2,60,25,stop,NULL);ui_button(ui_body(),"Files",190,2,58,25,library,NULL);
     const lv_image_dsc_t *art=!strcmp(ui_theme(),"Rain")?&moss_rain:!strcmp(ui_theme(),"Moon")?&moss_moon:&moss_forest;
     ui_output_image("Choose a local song.",art);
-}
-static void open_music_web(lv_event_t *e){
-    (void)e;browser_open_url(!strcmp(provider,"youtube")?"https://music.youtube.com":"https://open.spotify.com");
 }
 void music_menu(void){
     ui_open(APP_MUSIC);ui_output_clear();
@@ -159,10 +161,8 @@ void music_menu(void){
         ui_label(ui_body(),"Play files or download permitted audio.",4,32,242,34);
         ui_button(ui_body(),"Download",4,70,120,25,download,NULL);
     }else{
-        ui_label(ui_body(),!strcmp(provider,"youtube")?"Visible player or website":"Pair Pi or open website",4,32,160,30);
-        ui_button(ui_body(),"Web",168,33,78,29,open_music_web,NULL);
-        ui_button(ui_body(),!strcmp(provider,"youtube")?"Open":"Now",4,70,75,25,menu_command,!strcmp(provider,"youtube")?"start":"now");
-        ui_button(ui_body(),"Volume",81,70,82,25,volume_prompt,NULL);
-        ui_button(ui_body(),"Play URL",165,70,81,25,remote_enter,NULL);
+        ui_label(ui_body(),"Use your existing music account.",4,32,242,30);
+        ui_button(ui_body(),"Older saves",4,70,120,25,saved,NULL);
+        ui_button(ui_body(),"Sign in",128,70,118,25,sign_in,NULL);
     }
 }

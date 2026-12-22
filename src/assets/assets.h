@@ -16,4 +16,5 @@ extern const lv_image_dsc_t moss_sprite_wink;
 extern const lv_image_dsc_t moss_forest;
 extern const lv_image_dsc_t moss_rain;
 extern const lv_image_dsc_t moss_moon;
+extern const lv_image_dsc_t moss_weather,moss_calendar,moss_alarm,moss_reminders,moss_email,moss_news;
 #endif

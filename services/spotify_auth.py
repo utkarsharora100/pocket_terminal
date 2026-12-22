@@ -7,7 +7,7 @@ def exchange(data):
     req=urllib.request.Request(TOKEN_URL,data=urllib.parse.urlencode(data).encode(),headers={"Content-Type":"application/x-www-form-urlencoded"})
     with urllib.request.urlopen(req,timeout=15) as response: return json.load(response)
 def token(force=False):
-    supplied=os.getenv("MOSS_SPOTIFY_TOKEN")
+    supplied=os.getenv("MOSS_SPOTIFY_TOKEN") or read_json("connection-secrets.json",{}).get("spotify_token")
     if supplied: return supplied
     stored=read_json("spotify.json",{})
     if not stored: raise ValueError("Run python3 services/spotify_auth.py CLIENT_ID REDIRECT_URI first.")

@@ -4,7 +4,7 @@ import argparse, base64, errno, hmac, io, json, os, sys, time, signal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from PIL import Image
 from browser_engine import create
-from browser_geometry import PAGE_WIDTH, PAGE_HEIGHT, READER_WIDTH, READER_HEIGHT, PageGeometry, viewport_for_url, VIEW_WIDTH, VIEW_HEIGHT
+from browser_geometry import PAGE_WIDTH, PAGE_HEIGHT, READER_WIDTH, READER_HEIGHT, PageGeometry, viewport_for_url, is_media_url, VIEW_WIDTH, VIEW_HEIGHT
 def encode_rgb565(pixels):
     data=pixels.get_flattened_data() if hasattr(pixels,"get_flattened_data") else pixels.getdata()
     return base64.b64encode(bytes(v for p in data for v in ((255,255) if p else (0,0)))).decode()
@@ -39,12 +39,13 @@ def page_picture(raw,offset=0,overview=False,anchor=None):
         return frame,PageGeometry(width,height,sw,sh,left,top,offset)
 
 class Session:
-    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False;self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT)
+    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False;self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False
     def close(self):
         if self.engine:self.engine.close();self.engine=None
-        self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT)
+        self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False
     def resize_for(self,url):
         if not isinstance(url,str):return
+        self.keep_alive=is_media_url(url) or url.startswith("https://accounts.google.com/")
         viewport=viewport_for_url(url)
         if viewport!=self.viewport:
             self.engine.set_viewport(*viewport)
@@ -150,7 +151,7 @@ def main():
         print(f"Browser bridge: {args.engine} on {args.host}:{server.server_port}",flush=True);server.timeout=1
         while not session.stop:
             server.handle_request()
-            if session.engine and time.monotonic()-session.last_used>180:session.close()
+            if session.engine and not session.keep_alive and time.monotonic()-session.last_used>180:session.close()
     except KeyboardInterrupt:pass
     finally:server.server_close();session.close()
 if __name__=="__main__":main()

@@ -7,8 +7,11 @@ migration="$script_dir/patches/seshat-distance.patch"
 revision=84c677cf3b916646ea122003236b5ca96039ff2a
 state=${MOSS_STATE:-"$HOME/.local/share/moss-mayhem"}
 directory=${MOSS_SESHAT:-"$state/seshat"}
-sudo apt-get update
-sudo apt-get install -y git g++ make libboost-dev libxerces-c-dev python3-sympy
+case "${1:-}" in
+    "") sudo apt-get -o Acquire::Retries=3 update; sudo apt-get -o Acquire::Retries=3 install -y git g++ make libboost-dev libxerces-c-dev python3-sympy ;;
+    --prepared) ;;
+    *) echo "Usage: install_math.sh [--prepared]" >&2; exit 2 ;;
+esac
 mkdir -p "$(dirname "$directory")"
 if [ ! -d "$directory/.git" ]; then
     git init "$directory"
@@ -28,6 +31,9 @@ fi
 # The Makefile hunk is omitted because we choose compiler flags below.
 if git apply --reverse --check "$patch" 2>/dev/null; then
     echo "Seshat C++11 compatibility patch already applied."
+    if [ -x ./seshat ] && ./seshat -c Config/CONFIG -i SampleMathExps/exp.scgink; then
+        echo "Existing recognizer passed its sample."; exit 0
+    fi
 elif git apply --check "$patch" 2>/dev/null; then
     git apply --whitespace=nowarn "$patch"
 elif git apply --check "$migration" 2>/dev/null; then

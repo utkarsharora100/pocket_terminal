@@ -1,0 +1,19 @@
+# Shared package manifest for the existing Pi installer and future OS image.
+git
+build-essential
+liblgpio-dev
+python3
+python3-pil
+python3-dbus
+python3-websocket
+python3-sympy
+mpv
+tesseract-ocr
+tesseract-ocr-eng
+bluez
+network-manager
+libboost-dev
+libxerces-c-dev
+ca-certificates
+iproute2
+openssl
