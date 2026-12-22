@@ -1,6 +1,7 @@
 """Own the launch, status, timeout and explicit shutdown of the LAN portal."""
 import contextlib
 import fcntl
+import ipaddress
 import os
 from pathlib import Path
 import subprocess
@@ -12,7 +13,7 @@ from . import network, tls, onboarding
 from .server import SetupServer
 from .session import PairingSession
 
-PORT, TTL = 8443, 600
+PORT, TUNNEL_PORT, TTL = 8443, 8444, 600
 STATUS, RESULT, STOP = "setup-web-active.json", "setup-web-result.json", "setup-web.stop"
 
 
@@ -38,6 +39,9 @@ def status():
     if active():
         state = common.read_json(STATUS, {})
         if state and state["expires"] > time.time():
+            if state.get("mode") == "tunnel":
+                return ("SSH tunnel setup (10 min):\n"+state["url"]+
+                        "\nCode: "+state["code"]+"\nRequires SSH port forwarding to Pi port 8444.")
             return ("Open on PC (10 min):\n"+state["url"]+
                     "\nCode: "+state["code"]+
                     ("\n"+state["hostname_url"] if state.get("hostname_url") else "")+
@@ -48,15 +52,22 @@ def status():
     return "Setup website stopped. "+result.get("message", "Start to create a temporary pairing code.")
 
 
-def serve():
+def serve(mode="https"):
+    if mode not in ("https", "tunnel"):
+        raise ValueError("Unknown setup transport.")
     with lock("setup-web-server.lock", blocking=False):
         (common.STATE/STOP).unlink(missing_ok=True)
         try:
-            target = network.discover()
-            context, fingerprint = tls.persistent(target, common.STATE/"setup-tls")
+            if mode == "tunnel":
+                target = network.LanTarget("127.0.0.1", ipaddress.ip_network("127.0.0.0/8"))
+                context, fingerprint, port = None, "", TUNNEL_PORT
+            else:
+                target = network.discover()
+                context, fingerprint = tls.persistent(target, common.STATE/"setup-tls")
+                port = PORT
             session = PairingSession(TTL)
-            with SetupServer(target, PORT, context, session) as server:
-                common.write_json(STATUS, {"url":server.origin, "code":session.code, "fingerprint":fingerprint,
+            with SetupServer(target, port, context, session) as server:
+                common.write_json(STATUS, {"url":server.origin, "code":session.code, "fingerprint":fingerprint, "mode":mode,
                     "hostname_url":f"https://{target.hostname}:{PORT}" if target.hostname else "", "expires":time.time()+TTL})
                 while not session.done and not (common.STATE/STOP).exists():
                     server.handle_request()
@@ -64,7 +75,7 @@ def serve():
         except ValueError as exc:
             common.write_json(RESULT, {"message":str(exc)})
         except (OSError, subprocess.SubprocessError):
-            common.write_json(RESULT, {"message":"Could not start HTTPS setup. Check OpenSSL, LAN and port 8443."})
+            common.write_json(RESULT, {"message":"Could not start setup. Check port 8444." if mode == "tunnel" else "Could not start HTTPS setup. Check OpenSSL, LAN and port 8443."})
         finally:
             (common.STATE/STATUS).unlink(missing_ok=True)
             (common.STATE/STOP).unlink(missing_ok=True)
@@ -79,11 +90,11 @@ def call(action):
         onboarding.complete()
         call("stop")
         return "Setup skipped. Open Settings → PC setup whenever you are ready."
-    if action == "restart":
+    if action in ("restart","tunnel"):
         call("stop")
         for _ in range(30):
             if not active():
-                return call("start")
+                return _start("tunnel" if action == "tunnel" else "https")
             time.sleep(.2)
         raise RuntimeError("Setup website is still closing. Try again in a moment.")
     if action == "status":
@@ -94,6 +105,10 @@ def call(action):
         return "Setup website closing."
     if action != "start":
         raise ValueError("Unknown setup website action.")
+    return _start("https")
+
+
+def _start(mode):
     with lock("setup-web-launch.lock"):
         if active():
             return status()
@@ -101,7 +116,7 @@ def call(action):
         (common.STATE/RESULT).unlink(missing_ok=True)
         script = Path(__file__).resolve().parents[1]/"setup_web.py"
         with (common.STATE/"setup-web.log").open("ab") as log:
-            child = subprocess.Popen([sys.executable, str(script), "serve"], stdin=subprocess.DEVNULL,
+            child = subprocess.Popen([sys.executable, str(script), "serve", mode], stdin=subprocess.DEVNULL,
                                      stdout=log, stderr=log, start_new_session=True)
         for _ in range(175):
             if active() and (common.STATE/STATUS).exists():

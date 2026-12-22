@@ -19,11 +19,15 @@ class SetupServer(ThreadingHTTPServer):
     timeout = .5
 
     def __init__(self, target, port, context, session):
+        if context is None and (target.address != "127.0.0.1" or
+                                not target.subnet.subnet_of(ipaddress.ip_network("127.0.0.0/8"))):
+            raise ValueError("SSH tunnel setup must bind only to IPv4 loopback.")
         super().__init__((target.address, port), Handler)
         self.context, self.session, self.target = context, session, target
         self.slots = threading.BoundedSemaphore(8)
         port = self.server_address[1]
-        self.origin = f"https://{target.address}:{port}"
+        self.scheme = "https" if context is not None else "http"
+        self.origin = f"{self.scheme}://{target.address}:{port}"
         self.hosts = {f"{target.address}:{port}"}
         if target.hostname:
             self.hosts.add(f"{target.hostname}:{port}")
@@ -43,6 +47,10 @@ class SetupServer(ThreadingHTTPServer):
 
     def process_request_thread(self, request, address):
         try:
+            if self.context is None:
+                request.settimeout(15)
+                super().process_request_thread(request, address)
+                return
             request.settimeout(5)
             # A browser given a bare IP may try HTTP first. Redirect only;
             # never serve pairing or accept settings over plaintext.
@@ -123,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
     def validate_post_origin(self):
         # Explicit foreign origins are never accepted. Opaque or missing
         # origins are handled by the required per-session form tokens below.
-        expected = "https://" + self.headers.get("Host", "").lower()
+        expected = self.server.scheme + "://" + self.headers.get("Host", "").lower()
         origin = self.headers.get("Origin")
         if origin not in (None, "null") and origin.lower() != expected:
             return False
@@ -175,7 +183,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403, views.pairing(session.pair_nonce, "This form is stale. Reload the setup page and enter the current code."))
             token = session.pair(form.get("code", "").strip())
             if token:
-                return self.redirect("/settings", (("Set-Cookie", f"MossSetup={token}; Path=/; Secure; HttpOnly; SameSite=Strict"),))
+                secure = "; Secure" if self.server.context is not None else ""
+                return self.redirect("/settings", (("Set-Cookie", f"MossSetup={token}; Path=/; HttpOnly; SameSite=Strict{secure}"),))
             if session.cookie:
                 message = "Already paired. Return to the paired browser, or press Retry on Moss for a new session."
             elif session.done:

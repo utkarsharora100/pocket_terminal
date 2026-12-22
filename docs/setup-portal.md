@@ -38,6 +38,10 @@ certificate fingerprint before entering the pairing code or credentials.
 The certificate is reused on the same IP/hostname for up to one year,
 so retrying does not produce a different fingerprint. It remains self-signed;
 normal browser trust warnings cannot be removed without establishing trust.
+The optional SSH transport binds the same handler exclusively to IPv4
+loopback port 8444. SSH local port forwarding encrypts the network traffic,
+and no plaintext settings listener is exposed on Wi-Fi/Ethernet.
+See the README for the commands.
 
 ## Reproduce the portal test on a computer
 

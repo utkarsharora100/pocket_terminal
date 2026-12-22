@@ -20,11 +20,22 @@ def create(target, directory):
     directory = Path(directory)
     cert, key = directory/"cert.pem", directory/"key.pem"
     names = "IP:" + target.address + (",DNS:" + target.hostname if target.hostname else "")
-    subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", "365",
-                    "-subj", "/CN=Moss Mayhem Setup", "-addext", "subjectAltName="+names,
-                    "-addext", "basicConstraints=critical,CA:FALSE",
-                    "-addext", "extendedKeyUsage=serverAuth",
-                    "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True, timeout=25)
+    # Do not inherit Raspberry Pi OS's OpenSSL req/v3_ca defaults.
+    # Explicit SHA-256, server-only EKU and key usage for strict Chromium verifiers.
+    profile = directory/"server.cnf"
+    profile.write_text("[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=server\n"
+                       "[dn]\nCN=Moss Mayhem Setup\n[server]\n"
+                       "basicConstraints=critical,CA:FALSE\n"
+                       "keyUsage=critical,digitalSignature,keyEncipherment\n"
+                       "extendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\n"
+                       "authorityKeyIdentifier=keyid\nsubjectAltName="+names+"\n")
+    try:
+        subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048",
+                        "-sha256", "-days", "365", "-config", str(profile),
+                        "-keyout", str(key), "-out", str(cert)],
+                       check=True, capture_output=True, timeout=25)
+    finally:
+        profile.unlink(missing_ok=True)
     key.chmod(0o600)
     return _load(cert, key)
 
@@ -32,7 +43,7 @@ def create(target, directory):
 def persistent(target, root):
     """Keep the same trusted certificate across retries on the same LAN address."""
     root = Path(root)
-    identity = hashlib.sha256((target.address+"\n"+target.hostname).encode()).hexdigest()[:24]
+    identity = hashlib.sha256(("server-v2\n"+target.address+"\n"+target.hostname).encode()).hexdigest()[:24]
     directory = root/identity
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     cert, key = directory/"cert.pem", directory/"key.pem"

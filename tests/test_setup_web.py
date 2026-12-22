@@ -118,6 +118,36 @@ class SetupWebTest(unittest.TestCase):
                     session.closed=True
                     worker.join(timeout=3)
 
+    def test_ssh_tunnel_setup_is_loopback_only(self):
+        lan=network.LanTarget("192.168.1.2",ipaddress.ip_network("192.168.1.0/24"))
+        with self.assertRaises(ValueError):
+            SetupServer(lan,0,None,PairingSession())
+        with tempfile.TemporaryDirectory() as temp,patch.object(common,"STATE",pathlib.Path(temp)):
+            target=network.LanTarget("127.0.0.1",ipaddress.ip_network("127.0.0.0/8"))
+            session=PairingSession(code="12345678")
+            with SetupServer(target,0,None,session) as server:
+                self.assertEqual(server.server_address[0],"127.0.0.1")
+                self.assertTrue(server.origin.startswith("http://127.0.0.1:"))
+                worker=threading.Thread(target=server.serve_forever,daemon=True)
+                worker.start()
+                try:
+                    cookies=http.cookiejar.CookieJar()
+                    opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+                    def post(route,fields):
+                        req=urllib.request.Request(server.origin+route,data=urlencode(fields).encode(),
+                                                   headers={"Origin":server.origin})
+                        with opener.open(req,timeout=5) as response:return response.read().decode()
+                    with opener.open(server.origin,timeout=5) as response:
+                        page=response.read().decode()
+                    nonce=re.search(r'name="pair_nonce" value="([^"]+)"',page).group(1)
+                    self.assertIn("LM Studio URL",post("/pair",{"code":"12345678","pair_nonce":nonce}))
+                    self.assertIn("Settings saved",post("/save",{"csrf":session.csrf,"theme":"Rain"}))
+                    self.assertEqual(configuration.snapshot()["theme"],"Rain")
+                    self.assertFalse(onboarding.pending())
+                finally:
+                    server.shutdown()
+                    worker.join()
+
     def test_certificate_reused_on_same_address(self):
         with tempfile.TemporaryDirectory() as temp:
             root=pathlib.Path(temp)

@@ -125,6 +125,22 @@ certificate checks globally. If the browser reports a certificate date error,
 check the Pi's clock using `timedatectl status`. Plain HTTP on port 8443 only
 redirects to HTTPS; it cannot accept pairing codes or credentials.
 
+If Edge refuses the certificate entirely, use the SSH tunnel mode. The
+website remains hosted on the Pi, listening only on its loopback address.
+From the PC, connect using OpenSSH (replace the username and IP with your Pi's):
+```sh
+ssh -L 127.0.0.1:8444:127.0.0.1:8444 utkarsh@192.168.10.48
+```
+Then, in that SSH session on the Pi:
+```sh
+cd ~/moss-mayhem
+python3 services/main.py setup-web tunnel
+```
+Keep the SSH session open and visit http://127.0.0.1:8444 in the PC browser.
+All network traffic is protected by SSH; no HTTPS bypass or certificate
+installation is needed. Do not bind the SSH local forward to 0.0.0.0.
+Restart normal LAN HTTPS setup with `python3 services/main.py setup-web restart`.
+
 Enter the one-time eight-digit code displayed by Moss. Digits are visible as
 you type. If the page is stale or already paired, press Retry on first launch
 or Stop then Start in Settings → PC setup to get a fresh session. The form configures
