@@ -160,6 +160,15 @@ class ChromiumCDP:
                       modifiers=2,windowsVirtualKeyCode=65,nativeVirtualKeyCode=65)
         self.call("Input.insertText",text=text)
         self.settle()
+    def key(self,key):
+        if key=="Enter":
+            return self.enter()
+        codes={"Tab":9,"Escape":27,"Backspace":8,"ArrowUp":38,"ArrowDown":40}
+        code=codes[key]
+        for event in ("rawKeyDown","keyUp"):
+            self.call("Input.dispatchKeyEvent",type=event,key=key,code=key,
+                      windowsVirtualKeyCode=code,nativeVirtualKeyCode=code)
+        self.settle()
     def enter(self):
         self.events.clear()
         self.call("Input.dispatchKeyEvent",type="keyDown",key="Enter",code="Enter",text="\r",

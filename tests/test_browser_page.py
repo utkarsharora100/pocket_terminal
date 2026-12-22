@@ -71,3 +71,32 @@ class PageTest(unittest.TestCase):
         s.engine.enter.assert_called_once()
         s.execute({"action":"scroll_x","value":"80"})
         s.engine.scroll_x.assert_called_once_with(80)
+
+    def test_remote_login_exclusively_controls_existing_engine(self):
+        s=Session(types.SimpleNamespace(engine="chromium"))
+        engine=s.engine=Mock()
+        engine.current_url.return_value="https://open.spotify.com/"
+        frame=png(720,540)
+        engine.screenshot.return_value=frame
+        engine.focus.return_value="password"
+        owner="remote-setup-session-token-12345"
+        def execute(action,value="",key=owner):
+            return s.execute({"action":action,"owner":key,"value":value})
+        self.assertTrue(execute("remote_open","spotify")["ready"])
+        engine.navigate.assert_called_once_with("https://open.spotify.com/")
+        engine.set_viewport.assert_called_once_with(720,540)
+        with self.assertRaises(RuntimeError):s.execute({"action":"view"})
+        with self.assertRaises(RuntimeError):execute("remote_frame",key="different-remote-token-123456")
+        self.assertEqual(base64.b64decode(execute("remote_frame")["image"]),frame)
+        execute("remote_click","0.25,0.5")
+        engine.click.assert_called_once_with(.25,.5)
+        execute("remote_text","test-input")
+        engine.type.assert_called_once_with("test-input")
+        execute("remote_key","Enter")
+        engine.key.assert_called_once_with("Enter")
+        self.assertFalse(execute("remote_end")["ready"])
+        self.assertIs(s.engine,engine)
+        engine.close.assert_not_called()
+        self.assertEqual(engine.set_viewport.call_args.args,(200,200))
+        with self.assertRaises(ValueError):execute("remote_frame")
+        self.assertEqual(s.execute({"action":"view"})["mode"],"full")

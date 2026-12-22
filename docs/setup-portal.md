@@ -46,7 +46,15 @@ require encrypted setup. No account password crosses the portal.
 
 `providers.py` queues only allowlisted provider URLs; the LVGL loop consumes
 requests atomically and launches the Pi's browser. The PC does not store or
-transfer account sessions. The provider website handles account login.
+transfer account sessions. In encrypted setup, remote_login.py instead
+controls the existing Pi Chromium profile via its authenticated loopback
+browser bridge. The larger live view sends bounded clicks, text, keys and
+scroll actions. Credentials and colour screenshots never pass through LAN
+HTTP, are not written to the setup store, and are not logged. Other Pi
+browser actions are blocked during remote control. Done restores the
+e-paper viewport without closing the authenticated browser; an idle
+remote window releases control after 90 seconds. Provider challenges or
+unsupported login mechanisms may still require a compatible browser.
 
 Encrypted setup is available explicitly on HTTPS port 8443 with a Secure
 session cookie, or on SSH-forwarded loopback port 8444. The HTTPS certificate

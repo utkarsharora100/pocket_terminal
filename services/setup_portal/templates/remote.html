@@ -1,0 +1,23 @@
+<section class="card remote">
+<div class="remote-title"><div><h1>Sign in to the Pi browser</h1><p>Use this live browser view to sign in. When the service is ready, return control to Moss.</p></div><a href="/settings/accounts" id="remote-exit" class="secondary-link">Return to accounts</a></div>
+<input type="hidden" id="remote-csrf" value="$csrf">
+<div class="remote-controls">
+<button type="button" data-action="remote_back" class="secondary">Back</button>
+<button type="button" data-action="remote_reload" class="secondary">Reload</button>
+<button type="button" data-action="remote_scroll" data-value="-480" class="secondary">Scroll up</button>
+<button type="button" data-action="remote_scroll" data-value="480" class="secondary">Scroll down</button>
+<button type="button" data-action="remote_key" data-value="Tab" class="secondary">Tab</button>
+<button type="button" data-action="remote_key" data-value="Enter" class="secondary">Enter</button>
+</div>
+<p id="remote-origin" class="hint"></p>
+<p id="remote-status" role="status" aria-live="polite">Connecting to the Pi browser…</p>
+<img id="remote-frame" alt="Interactive view of the Raspberry Pi browser" width="720" height="540" tabindex="0">
+<form id="remote-text-form" autocomplete="off">
+<label for="remote-text">Type into the selected field</label>
+<div class="remote-input"><input id="remote-text" type="password" maxlength="2000" autocomplete="off" spellcheck="false" disabled>
+<button id="remote-send" disabled>Send text</button></div>
+<p class="hint">Click a field in the browser first. Text is sent to Chromium and cleared from this page.</p>
+</form>
+<button id="remote-done" type="button">Done — return control to Moss</button>
+</section>
+<script src="/static/remote.js" defer></script>

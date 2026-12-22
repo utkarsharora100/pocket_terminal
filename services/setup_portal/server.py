@@ -1,5 +1,6 @@
 """Bounded HTTP adapter with explicit basic-LAN, TLS and SSH transports."""
 import ipaddress
+import json
 import ssl
 import socket
 import sys
@@ -11,7 +12,7 @@ from urllib.parse import parse_qs
 import ai
 import common
 import configuration
-from . import forms, views, onboarding, providers, network
+from . import forms, views, onboarding, providers, network, remote_login
 
 
 class SetupServer(ThreadingHTTPServer):
@@ -114,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         for key, value in headers:
             self.send_header(key, value)
@@ -183,6 +184,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/static/forest.svg":
             return self.reply(200, views.ART, "image/svg+xml")
         authorized = self.server.session.authorized(self.cookie())
+        if self.path == "/static/remote.js":
+            if not self.server.sensitive:
+                return self.reject()
+            return self.reply(200, views.REMOTE_JS, "text/javascript; charset=utf-8")
+        if self.path == "/remote":
+            if not self.server.sensitive:
+                return self.reject(message="Remote sign-in requires encrypted setup.")
+            if not authorized:
+                return self.redirect("/", (self.cookie_header(),))
+            return self.reply(200, views.remote_page(self.server.session.csrf))
         if self.path == "/":
             if authorized:
                 return self.redirect("/settings")
@@ -195,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
             if authorized:
                 if confirmed:
                     self.pairing_event("dashboard authenticated")
-                return self.reply(200, views.settings(self.server.session.csrf, sensitive=self.server.sensitive, section=section))
+                return self.reply(200, views.settings(self.server.session.csrf, sensitive=self.server.sensitive, section=section, setup_address=self.server.target.address))
             if confirmed:
                 self.pairing_event("issued session cookie not returned or no longer valid")
                 return self.reply(403, views.cookie_required(), headers=(self.cookie_header(),))
@@ -251,12 +262,35 @@ class Handler(BaseHTTPRequestHandler):
             return self.redirect("/", (self.cookie_header(),))
         if not session.authorized(self.cookie(), csrf):
             return self.redirect("/settings")
+        if self.path in ("/remote-open", "/remote-action"):
+            if not self.server.sensitive:
+                return self.reject(message="Remote account sign-in requires encrypted setup via SSH or HTTPS.")
+            if not session.claim_save(self.cookie(),csrf):
+                return self.reject(message="Another setup operation is running.")
+            try:
+                if self.path == "/remote-open":
+                    provider = form.get("provider","")
+                    if provider not in providers.ACCOUNTS:
+                        return self.reject(400, "Unknown account.")
+                    remote_login.execute(csrf,"remote_open",provider)
+                    return self.redirect("/remote")
+                action = form.get("action","")
+                if action == "remote_open":
+                    return self.reject(400, "Open an account from the accounts page.")
+                result = remote_login.execute(csrf,action,form.get("value",""))
+                return self.reply(200,json.dumps(result).encode(),"application/json")
+            except (RuntimeError, ValueError, OSError):
+                if self.path == "/remote-open":
+                    return self.reply(503,views.settings(csrf,message="Could not open the Pi browser. Select Chromium in Device preferences and check browser.log.",error=True,sensitive=True,section="accounts"))
+                return self.reply(503,b'{"error":"Remote browser unavailable."}',"application/json")
+            finally:
+                session.release_save(False)
         if self.path == "/launch":
             try:
                 message = providers.request_open(form.get("provider",""))
-                return self.reply(200,views.settings(csrf,message=message,sensitive=self.server.sensitive,section="accounts"))
+                return self.reply(200,views.settings(csrf,message=message,sensitive=self.server.sensitive,section="accounts",setup_address=self.server.target.address))
             except (ValueError,OSError):
-                return self.reply(400,views.settings(csrf,message="Could not request that account service.",error=True,sensitive=self.server.sensitive,section="accounts"))
+                return self.reply(400,views.settings(csrf,message="Could not request that account service.",error=True,sensitive=self.server.sensitive,section="accounts",setup_address=self.server.target.address))
         if self.path == "/finish":
             if not session.claim_save(self.cookie(), csrf):
                 return self.reject()
@@ -304,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 configuration.update(changes, replacements)
                 if section:
-                    self.reply(200, views.settings(csrf, message="Settings saved.", sensitive=self.server.sensitive, section=section))
+                    self.reply(200, views.settings(csrf, message="Settings saved.", sensitive=self.server.sensitive, section=section, setup_address=self.server.target.address))
                     return
                 success = True
                 try:

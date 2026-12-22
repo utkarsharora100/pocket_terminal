@@ -77,7 +77,8 @@ class Chromium:
     def type(self,text):
         if not self.focus():raise ValueError("Tap a text field first, or use URL to search.")
         self.page.keyboard.press("Control+a");self.page.keyboard.insert_text(text)
-    def enter(self):self.page.keyboard.press("Enter");self.settle()
+    def key(self,key):self.page.keyboard.press(key);self.settle()
+    def enter(self):self.key("Enter")
     def reader(self):
         self.page.evaluate("() => {"+READABILITY+"\nwindow.MossReadability=Readability;}")
         return self.page.evaluate(READER_SCRIPT)

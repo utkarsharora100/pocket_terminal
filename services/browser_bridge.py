@@ -4,6 +4,7 @@ import argparse, base64, errno, hmac, io, json, os, sys, time, signal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from PIL import Image
 from browser_engine import create
+from browser_remote import RemoteControl
 from browser_geometry import PAGE_WIDTH, PAGE_HEIGHT, READER_WIDTH, READER_HEIGHT, PageGeometry, viewport_for_url, is_media_url, VIEW_WIDTH, VIEW_HEIGHT
 def encode_rgb565(pixels):
     data=pixels.get_flattened_data() if hasattr(pixels,"get_flattened_data") else pixels.getdata()
@@ -39,7 +40,7 @@ def page_picture(raw,offset=0,overview=False,anchor=None):
         return frame,PageGeometry(width,height,sw,sh,left,top,offset)
 
 class Session:
-    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False;self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False
+    def __init__(self,args):self.args=args;self.engine=None;self.last_used=time.monotonic();self.stop=False;self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False;self.remote=RemoteControl(self)
     def close(self):
         if self.engine:self.engine.close();self.engine=None
         self.page_geometry=None;self.offset=0;self.overview=False;self.viewport=(VIEW_WIDTH,VIEW_HEIGHT);self.keep_alive=False
@@ -50,18 +51,25 @@ class Session:
         if viewport!=self.viewport:
             self.engine.set_viewport(*viewport)
             self.viewport=viewport;self.offset=0
-    def execute(self,request):
-        self.last_used=time.monotonic()
-        if not isinstance(request,dict):raise ValueError("Expected a JSON object.")
-        action=request.get("action");mode=request.get("mode","full")
-        if mode not in ("smart","full"):raise ValueError("Unknown browser mode.")
-        if action=="close":self.close();return {"text":"Browser session closed."}
-        if action not in ("navigate","reload","back","forward","scroll","scroll_x","click","type","type_submit","enter","view","zoom"):raise ValueError("Unknown browser action.")
+    def ensure_engine(self):
         if self.engine is None:
             print(f"Starting renderer: {self.args.engine}",flush=True)
             self.engine=create(self.args.engine,self.args.executable,self.args.profile,self.args.driver_url)
             print(f"Renderer ready: {self.args.engine}",flush=True)
-        e=self.engine
+        return self.engine
+    def execute(self,request):
+        self.last_used=time.monotonic()
+        if not isinstance(request,dict):raise ValueError("Expected a JSON object.")
+        action=request.get("action");mode=request.get("mode","full")
+        self.remote.expire()
+        if isinstance(action,str) and action.startswith("remote_"):
+            return self.remote.execute(request)
+        if self.remote.owner:
+            raise RuntimeError("PC account login is active. Return from the PC before using the browser on Moss.")
+        if mode not in ("smart","full"):raise ValueError("Unknown browser mode.")
+        if action=="close":self.close();return {"text":"Browser session closed."}
+        if action not in ("navigate","reload","back","forward","scroll","scroll_x","click","type","type_submit","enter","view","zoom"):raise ValueError("Unknown browser action.")
+        e=self.ensure_engine()
         anchor=None;focus=""
         if action=="navigate":
             url=str(request.get("value",""))[:2048]
@@ -125,8 +133,13 @@ def handler(session,token):
                 else:result=session.execute(data)
                 status=200
             except Exception as exc:
-                print(f"Browser error: {type(exc).__name__}: {exc}",flush=True)
-                result={"error":str(exc)[:1500]};status=422
+                if isinstance(locals().get("data"),dict) and str(data.get("action","")).startswith("remote_"):
+                    print(f"Remote browser operation failed: {type(exc).__name__}",flush=True)
+                    result={"error":"Remote browser operation failed. Check your selected field or reconnect."}
+                else:
+                    print(f"Browser error: {type(exc).__name__}: {exc}",flush=True)
+                    result={"error":str(exc)[:1500]}
+                status=422
             raw=json.dumps(result,ensure_ascii=False).encode()
             self.send_response(status);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(raw)));self.end_headers()
             try:self.wfile.write(raw)
@@ -151,6 +164,7 @@ def main():
         print(f"Browser bridge: {args.engine} on {args.host}:{server.server_port}",flush=True);server.timeout=1
         while not session.stop:
             server.handle_request()
+            session.remote.expire()
             if session.engine and not session.keep_alive and time.monotonic()-session.last_used>180:session.close()
     except KeyboardInterrupt:pass
     finally:server.server_close();session.close()

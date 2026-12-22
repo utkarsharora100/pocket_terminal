@@ -123,9 +123,12 @@ new browser to replace the previous session without restarting Moss.
 Use the navigation to save individual sections before finishing.
 
 The account cards open Spotify, YouTube Music, Gmail, Calendar or Tasks on the
-Pi's own browser. Sign in through the provider website there. Logging into a
-provider on your PC does not transfer that browser's session to the Pi.
-Browser playback and login remain subject to provider and browser support.
+Pi's own browser. In encrypted setup choose **Sign in from PC** to open a
+live full-colour view of that same Chromium profile. Click fields, send text,
+and complete the provider sign-in. Choose Done to return control to Moss.
+No account cookies are copied from the PC, and no separate PC backend is
+needed. Provider login (including popup, CAPTCHA and passkey requirements)
+and browser playback remain subject to provider and browser support.
 
 LM Studio needs its LAN server address and a loaded model. Only if server
 authentication is enabled does it need a token. Open-Meteo weather, BBC RSS,
@@ -134,7 +137,7 @@ developer features are separated into YouTube Data API public metadata,
 Spotify Soloist receiver and Spotify Web API OAuth/access-token setup.
 None is required for normal browser sign-in.
 
-For optional secret credentials, use encrypted setup. Run the following in
+For PC account login or optional secret credentials, use encrypted setup. Run the following in
 Windows PowerShell (substitute your Pi username/address if different):
 
 ```sh

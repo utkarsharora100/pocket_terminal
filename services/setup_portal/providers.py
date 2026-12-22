@@ -14,7 +14,7 @@ class Provider:
 
 ACCOUNTS = {
     "spotify": Provider("Spotify", "https://open.spotify.com/",
-        "Sign in on Moss's Spotify website. Playback and account library use the website; no developer key. Browser playback depends on supported audio and DRM."),
+        "Sign in to Moss's Spotify website. Playback and account library use the website; no developer key. Browser playback depends on supported audio and DRM."),
     "youtube": Provider("YouTube Music", "https://music.youtube.com/",
         "Sign in with Google on the music website. No YouTube Data API key is needed. Native audio or protected downloads are not provided by the metadata API."),
     "gmail": Provider("Gmail", "https://mail.google.com/",
@@ -39,4 +39,4 @@ def request_open(provider):
     finally:
         if os.path.exists(name):
             os.unlink(name)
-    return "Requested "+ACCOUNTS[provider].name+" on Moss. Sign in on the Pi; a PC browser login does not transfer its session."
+    return "Requested "+ACCOUNTS[provider].name+" on Moss. Use encrypted PC setup to sign into the Pi browser remotely, or sign in on Moss."

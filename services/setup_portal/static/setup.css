@@ -67,3 +67,5 @@ main{max-width:1160px;margin:24px auto}
 .actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .actions button{margin-top:12px}
 @media(max-width:750px){.workspace{grid-template-columns:1fr}.sidebar{position:static}.sidebar nav{display:flex;flex-wrap:wrap}.sidebar a{padding:7px 9px}.finish{display:flex;align-items:center;gap:12px}.finish button{width:auto}.finish p{margin:0}.hero{grid-template-columns:1fr}.hero img{max-width:480px}.quick-grid{grid-template-columns:1fr}.content h1{font-size:26px}}
+
+.remote{max-width:920px;margin:auto}.remote-title{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.remote-title h1{margin:0}.remote-controls{display:flex;gap:6px;flex-wrap:wrap}.remote-controls button{margin:0;padding:8px 12px}.remote #remote-frame{display:block;width:100%;max-width:720px;height:auto;background:#fff;border:1px solid #91a87d;cursor:pointer}.remote-input{display:flex;gap:8px}.remote-input button{margin:0;white-space:nowrap}.remote-input input{min-width:0}.remote #remote-status{font-size:14px;color:#456146}
