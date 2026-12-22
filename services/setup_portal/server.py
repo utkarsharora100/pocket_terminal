@@ -9,7 +9,7 @@ from urllib.parse import parse_qs
 import ai
 import common
 import configuration
-from . import forms, views
+from . import forms, views, onboarding
 
 
 class SetupServer(ThreadingHTTPServer):
@@ -150,6 +150,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 configuration.update(changes, replacements)
                 success = True
+                try:
+                    onboarding.complete()
+                except OSError:
+                    pass  # Saved configuration remains valid; first-run prompt may reappear.
                 try:
                     common.write_json("setup-web-result.json", {"message":"Settings saved. Restart Moss to apply all preferences."})
                 except OSError:

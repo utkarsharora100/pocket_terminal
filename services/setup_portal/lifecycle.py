@@ -9,7 +9,7 @@ import tempfile
 import time
 
 import common
-from . import network, tls
+from . import network, tls, onboarding
 from .server import SetupServer
 from .session import PairingSession
 
@@ -39,9 +39,10 @@ def status():
     if active():
         state = common.read_json(STATUS, {})
         if state and state["expires"] > time.time():
-            return ("Open on PC:\n"+state["url"]+
+            return ("Open on PC (10 min):\n"+state["url"]+
+                    "\nCode: "+state["code"]+
                     ("\n"+state["hostname_url"] if state.get("hostname_url") else "")+
-                    "\nCode: "+state["code"]+"\nVerify TLS SHA-256:\n"+state["fingerprint"]+
+                    "\nVerify TLS SHA-256:\n"+state["fingerprint"]+
                     "\nCloses after save or 10 minutes.")
         return "Setup website starting or closing."
     result = common.read_json(RESULT, {})
@@ -72,6 +73,21 @@ def serve():
 
 
 def call(action):
+    if action == "first-run":
+        if not onboarding.pending():
+            return "Initial setup already completed. Open Settings → PC setup to change configuration."
+        return call("start")
+    if action == "skip":
+        onboarding.complete()
+        call("stop")
+        return "Setup skipped. Open Settings → PC setup whenever you are ready."
+    if action == "restart":
+        call("stop")
+        for _ in range(30):
+            if not active():
+                return call("start")
+            time.sleep(.2)
+        raise RuntimeError("Setup website is still closing. Try again in a moment.")
     if action == "status":
         return status()
     if action == "stop":

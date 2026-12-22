@@ -22,6 +22,10 @@ The browser does not execute Moss services; it submits configuration to Moss.
 - `services/ai.py`: model discovery and chat; the portal's explicit Test AI
   connection does not save settings or submit chat prompts.
 
+The first-run screen and installer share the same temporary server. Completing
+setup or choosing Skip records onboarding completion. Retry restarts setup
+with the current LAN address; the portal remains available from Settings.
+
 The setup listener runs on the selected interface for ten minutes at most,
 requires a pairing code, then uses a Secure HttpOnly SameSite cookie and
 a CSRF token. It rejects unexpected Host/Origin headers and clients outside

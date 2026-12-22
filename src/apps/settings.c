@@ -3,7 +3,8 @@
 #include "network_settings.h"
 #include <stdio.h>
 #include <string.h>
-typedef enum {SET_HOME,SET_AI,SET_BROWSER,SET_SPOTIFY,SET_YOUTUBE,SET_STYLE,SET_STATUS,SET_WIFI,SET_BT,SET_PC} settings_page;
+#include <unistd.h>
+typedef enum {SET_HOME,SET_AI,SET_BROWSER,SET_SPOTIFY,SET_YOUTUBE,SET_STYLE,SET_STATUS,SET_WIFI,SET_BT,SET_PC,SET_FIRST} settings_page;
 static settings_page page=SET_HOME;
 static void show(lv_event_t *e){page=(settings_page)(intptr_t)lv_event_get_user_data(e);ui_open(APP_SETTINGS);}
 static void endpoint(const char *t){ui_request("set","endpoint",t,NULL);}
@@ -39,6 +40,14 @@ static void diagnostics(lv_event_t *e){(void)e;ui_request("setup-status",NULL,NU
 static void home_button(void){ui_button(ui_body(),"<",2,2,27,25,show,(void*)(intptr_t)SET_HOME);}
 static lv_obj_t *setup_row(const char *text,int col,int y,lv_event_cb_t cb,void *data){return ui_button(ui_body(),text,col?126:2,y,122,24,cb,data);}
 void settings_open(void){
+    if(page==SET_FIRST&&!settings_first_run_pending())page=SET_HOME;
+    if(page==SET_FIRST){
+        ui_button(ui_body(),"Retry",2,2,79,25,pc_setup,"restart");
+        ui_button(ui_body(),"Wi-Fi",84,2,79,25,show,(void*)(intptr_t)SET_WIFI);
+        ui_button(ui_body(),"Skip",166,2,82,25,pc_setup,"skip");
+        ui_output("Open the setup website on a computer on the same network. Tap Retry to get its address and pairing code.");
+        return;
+    }
     if(page==SET_HOME){
         setup_row("Wi-Fi",0,1,show,(void*)(intptr_t)SET_WIFI);setup_row("Bluetooth",1,1,show,(void*)(intptr_t)SET_BT);
         setup_row("AI connection",0,26,show,(void*)(intptr_t)SET_AI);setup_row("Browser",1,26,show,(void*)(intptr_t)SET_BROWSER);
@@ -72,6 +81,10 @@ void settings_open(void){
         ui_button(ui_body(),"Offline OCR",4,70,116,25,ocr,"local");ui_button(ui_body(),"Online OCR",124,70,122,25,ocr,"online");
     }
 }
-void settings_menu(void){page=SET_HOME;ui_open(APP_SETTINGS);}
+void settings_menu(void){page=settings_first_run_pending()?SET_FIRST:SET_HOME;ui_open(APP_SETTINGS);}
 
 void settings_network(bool bluetooth){page=bluetooth?SET_BT:SET_WIFI;ui_open(APP_SETTINGS);}
+
+bool settings_first_run_pending(void){return access(service_path("setup-onboarding.json"),F_OK)!=0;}
+bool settings_first_run_visible(void){return ui_current()==APP_SETTINGS&&page==SET_FIRST;}
+void settings_first_run(void){page=SET_FIRST;ui_open(APP_SETTINGS);}

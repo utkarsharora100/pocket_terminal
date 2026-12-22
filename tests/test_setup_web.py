@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"services"))
 import common
 import configuration
-from setup_portal import network, tls
+from setup_portal import network, tls, onboarding, lifecycle
 from setup_portal.server import SetupServer
 from setup_portal.session import PairingSession
 
@@ -58,6 +58,7 @@ class SetupWebTest(unittest.TestCase):
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":"bad","theme":"Rain"})
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"invalid"})
                     self.assertFalse((path/"settings.json").exists())
+                    self.assertTrue(onboarding.pending())
                     # The connection check uses a real local HTTP endpoint;
                     # no internet, provider account or Pi hardware is needed.
                     from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -79,6 +80,8 @@ class SetupWebTest(unittest.TestCase):
                         finally:model_server.shutdown();model_worker.join()
                     body=request("/save",{"csrf":session.csrf,"endpoint":endpoint,"model":"local","theme":"Rain","ocr":"local","browser_engine":"chromium","lm_token":"example-token","youtube_key":"abcdefghijklmno123456789"})
                     self.assertIn("Settings saved",body)
+                    self.assertFalse(onboarding.pending())
+                    self.assertIn("already completed",lifecycle.call("first-run"))
                     self.assertEqual(common.config()["theme"],"Rain")
                     self.assertEqual(configuration.credential("lm_token"),"example-token")
                     self.assertNotIn("_credentials",common.config())
@@ -86,6 +89,15 @@ class SetupWebTest(unittest.TestCase):
                 finally:
                     session.closed=True
                     worker.join(timeout=3)
+
+    def test_skip_is_persistent_and_does_not_start_listener(self):
+        with tempfile.TemporaryDirectory() as temp,patch.object(common,"STATE",pathlib.Path(temp)):
+            self.assertTrue(onboarding.pending())
+            self.assertIn("skipped",lifecycle.call("skip"))
+            self.assertFalse(onboarding.pending())
+            self.assertFalse(lifecycle.active())
+            self.assertIn("already completed",lifecycle.call("first-run"))
+            self.assertFalse(lifecycle.active())
 
     def test_validation_and_migration(self):
         with tempfile.TemporaryDirectory() as temp,patch.object(common,"STATE",pathlib.Path(temp)):

@@ -109,7 +109,11 @@ accept service terms or sign into third-party accounts on your behalf.
 
 ### Configure from the PC
 
-Open Settings → PC setup → Start. On your PC on the same private LAN, open
+On first launch Moss opens the setup screen automatically and starts the
+temporary website. The installer also prints its actual LAN URL and pairing
+code. If the Pi is offline, use Wi-Fi then Retry; Skip closes setup and
+remembers your choice. Saving through the website also completes onboarding.
+Afterwards, use Settings → PC setup → Start. On your PC on the same private LAN, open
 the displayed HTTPS address (port 8443), or the displayed .local address if
 Avahi is running. Inspect the self-signed certificate
 and compare its SHA-256 fingerprint against the one shown on the Pi. Do not
@@ -124,7 +128,7 @@ it. Test AI connection checks model discovery without saving; re-enter new
 credentials after a test. The site never accepts Google or Spotify account
 passwords. Save closes
 the server; it also expires after ten minutes or five failed pairing attempts.
-It binds only the Pi's private LAN address and never starts automatically.
+It binds only the Pi's private LAN address and starts automatically only during unfinished first-run onboarding.
 Use Status to see the result and Stop to close early. Restart Moss to apply
 appearance changes. No external PC software is required besides the browser.
 The portal and LVGL Settings share an atomic, private configuration store.

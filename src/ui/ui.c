@@ -19,6 +19,7 @@ static int last_minute=-1;
 static uint32_t mood_tick;
 static bool mood_pending;
 static bool online;
+static uint32_t onboarding_tick;
 static bool has_network(void){
     struct ifaddrs *addrs=NULL;if(getifaddrs(&addrs))return false;bool found=false;
     for(struct ifaddrs *p=addrs;p;p=p->ifa_next)if(p->ifa_addr&&p->ifa_addr->sa_family==AF_INET&&(p->ifa_flags&IFF_UP)&&!(p->ifa_flags&IFF_LOOPBACK)){found=true;break;}
@@ -72,7 +73,7 @@ void ui_open(app_id id){
     const app_entry *a=entry(id);lv_label_set_text(heading,a?a->name:"Moss Mayhem");ui_status("");
     if(a&&a->open)a->open();else show_home();
 }
-static void menu_settings(lv_event_t *e){(void)e;ui_open(APP_SETTINGS);}
+static void menu_settings(lv_event_t *e){(void)e;settings_menu();}
 static void menu_action(lv_event_t *e){(void)e;const app_entry *a=entry(current);ui_menu_close();if(a&&a->menu)a->menu();}
 static void menu(lv_event_t *e){
     (void)e;if(popup){ui_menu_close();return;}
@@ -183,11 +184,21 @@ void ui_init(void){
     ui_button(header,"Menu",116,0,39,20,menu,NULL);
     status=ui_label(header,"",157,0,23,20);clock_label=ui_label(header,"--:--",181,0,40,20);
     sprite=lv_image_create(header);lv_image_set_src(sprite,&moss_sprite_idle);lv_obj_set_pos(sprite,228,1);
-    ui_set_theme("Forest");lv_screen_load(screen);ui_open(APP_HOME);
-    service_start(theme_loaded,"get","theme",NULL,NULL);
+    ui_set_theme("Forest");lv_screen_load(screen);
+    if(settings_first_run_pending()){
+        settings_first_run();ui_request("setup-web","first-run",NULL,NULL);
+    }else{
+        ui_open(APP_HOME);service_start(theme_loaded,"get","theme",NULL,NULL);
+    }
 }
 void ui_poll(void){
     service_poll();
+    if(settings_first_run_visible()&&!service_busy()&&lv_tick_elaps(onboarding_tick)>=1000){
+        onboarding_tick=lv_tick_get();
+        if(!settings_first_run_pending()){
+            ui_open(APP_HOME);service_start(theme_loaded,"get","theme",NULL,NULL);
+        }
+    }
     if(mood_pending&&!service_busy()&&lv_tick_elaps(mood_tick)>700){lv_image_set_src(sprite,&moss_sprite_idle);mood_pending=false;lv_obj_set_style_text_font(status,&lv_font_montserrat_12,0);lv_label_set_text(status,online?LV_SYMBOL_WIFI:"-");}
     time_t now=time(NULL);struct tm tm;
     if(localtime_r(&now,&tm)&&tm.tm_min!=last_minute){

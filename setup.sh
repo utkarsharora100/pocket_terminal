@@ -71,5 +71,9 @@ python3 tests/browser_live.py --engine chromium
 python3 services/main.py setup-status
 if [ "$launch" = yes ]; then
     echo "Starting Moss Mayhem."
+    echo "Initial setup (connect your PC to the same Wi-Fi/Ethernet network):"
+    if ! python3 services/main.py setup-web first-run; then
+        echo "LAN setup is unavailable. Connect Wi-Fi in Moss and retry PC setup."
+    fi
     exec ./moss_mayhem
 fi
