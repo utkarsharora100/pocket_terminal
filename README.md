@@ -61,7 +61,7 @@ path of `services/main.py`. Ctrl-C/SIGTERM closes the worker, shell and player.
 - **AI Chat:** conversation history, OpenAI-compatible LM Studio model API,
   asynchronous network requests, configurable endpoint and model. Start LM
   Studio's server with LAN access and use the PC's IP, e.g. a URL ending in
-  `:1234/v1`. Set an optional token in PC setup, or set both `MOSS_LM_URL` and
+  `:1234/v1`. Set an optional token in encrypted PC setup, or set both `MOSS_LM_URL` and
   `MOSS_LM_TOKEN` as environment variables. Responses
   are displayed when complete; token streaming is not yet implemented.
 - **Notes:** touch ink capture, offline Tesseract OCR or online LM Studio vision
@@ -113,48 +113,49 @@ On first launch Moss opens the setup screen automatically and starts the
 temporary website. The installer also prints its actual LAN URL and pairing
 code. If the Pi is offline, use Wi-Fi then Retry; Skip closes setup and
 remembers your choice. Saving through the website also completes onboarding.
-Afterwards, use Settings → PC setup → Start. On your PC on the same private LAN, open
-the displayed HTTPS address (port 8443), or the displayed .local address if
-Avahi is running. Inspect the self-signed certificate
-and compare its SHA-256 fingerprint against the one shown on the Pi. Do not
-enter credentials if the fingerprint differs. The certificate is reused for
-the same LAN address across retries, and renewed near expiry; a browser trust
-warning is still expected the first time because the certificate is self-signed.
-Check the fingerprint before accepting a browser site exception. Do not disable
-certificate checks globally. If the browser reports a certificate date error,
-check the Pi's clock using `timedatectl status`. Plain HTTP on port 8443 only
-redirects to HTTPS; it cannot accept pairing codes or credentials.
+Afterwards, use Settings → PC setup → Start. Open the displayed LAN address
+(port 8080) in your computer browser and enter the visible pairing code.
+Basic LAN setup is HTTP; use it only on a trusted private network. It refuses
+tokens, API keys and account passwords. The setup portal expires after ten
+minutes or five failed pairing attempts, and closes once settings are saved.
 
-If Edge refuses the certificate entirely, use the SSH tunnel mode. The
-website remains hosted on the Pi, listening only on its loopback address.
-From the PC, connect using OpenSSH (replace the username and IP with your Pi's):
+The account cards open Spotify, YouTube Music, Gmail, Calendar or Tasks on the
+Pi's own browser. Sign in through the provider website there. Logging into a
+provider on your PC does not transfer that browser's session to the Pi.
+Browser playback and login remain subject to provider and browser support.
+
+LM Studio needs its LAN server address and a loaded model. Only if server
+authentication is enabled does it need a token. Open-Meteo weather, BBC RSS,
+local music and local utilities do not need personal API keys. Optional
+developer features are separated into YouTube Data API public metadata,
+Spotify Soloist receiver and Spotify Web API OAuth/access-token setup.
+None is required for normal browser sign-in.
+
+For optional secret credentials, use encrypted setup. Run the following in
+Windows PowerShell (substitute your Pi username/address if different):
+
 ```sh
 ssh -L 127.0.0.1:8444:127.0.0.1:8444 utkarsh@192.168.10.48
 ```
-Then, in that SSH session on the Pi:
+
+In that SSH session:
+
 ```sh
 cd ~/moss-mayhem
 python3 services/main.py setup-web tunnel
 ```
-Keep the SSH session open and visit http://127.0.0.1:8444 in the PC browser.
-All network traffic is protected by SSH; no HTTPS bypass or certificate
-installation is needed. Do not bind the SSH local forward to 0.0.0.0.
-Restart normal LAN HTTPS setup with `python3 services/main.py setup-web restart`.
 
-Enter the one-time eight-digit code displayed by Moss. Digits are visible as
-you type. If the page is stale or already paired, press Retry on first launch
-or Stop then Start in Settings → PC setup to get a fresh session. The form configures
-LM Studio URL/model and optional authentication token, appearance, browser,
-OCR and optional legacy Spotify/YouTube credentials. Password fields are
-never prefilled; an empty field preserves the old credential, and Clear removes
-it. Test AI connection checks model discovery without saving; re-enter new
-credentials after a test. The site never accepts Google or Spotify account
-passwords. Save closes
-the server; it also expires after ten minutes or five failed pairing attempts.
-It binds only the Pi's private LAN address and starts automatically only during unfinished first-run onboarding.
-Use Status to see the result and Stop to close early. Restart Moss to apply
-appearance changes. No external PC software is required besides the browser.
-The portal and LVGL Settings share an atomic, private configuration store.
+Keep SSH open, visit http://127.0.0.1:8444 and enter the new code. No
+certificate exception is needed. Alternatively run
+`python3 services/main.py setup-web secure` for HTTPS on port 8443.
+Verify the displayed certificate fingerprint before accepting the self-signed
+certificate. Do not disable certificate checking. To return to ordinary LAN
+setup use `python3 services/main.py setup-web restart`.
+
+Blank credential fields preserve stored values; Clear removes the selected
+credential. Test AI connection does not save settings; re-enter new secrets
+before saving in encrypted setup. The portal and LVGL share the same private
+configuration store. Restart Moss to apply appearance preferences.
 See [portal architecture and computer testing](docs/setup-portal.md).
 
 ### Wi-Fi and Bluetooth

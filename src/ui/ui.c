@@ -2,6 +2,7 @@
 #include "assets.h"
 #include "apps.h"
 #include "process.h"
+#include "account_setup.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -19,7 +20,7 @@ static int last_minute=-1;
 static uint32_t mood_tick;
 static bool mood_pending;
 static bool online;
-static uint32_t onboarding_tick;
+static uint32_t onboarding_tick,account_tick;
 static bool has_network(void){
     struct ifaddrs *addrs=NULL;if(getifaddrs(&addrs))return false;bool found=false;
     for(struct ifaddrs *p=addrs;p;p=p->ifa_next)if(p->ifa_addr&&p->ifa_addr->sa_family==AF_INET&&(p->ifa_flags&IFF_UP)&&!(p->ifa_flags&IFF_LOOPBACK)){found=true;break;}
@@ -198,6 +199,11 @@ void ui_poll(void){
         if(!settings_first_run_pending()){
             ui_open(APP_HOME);service_start(theme_loaded,"get","theme",NULL,NULL);
         }
+    }
+    if(!popup&&!service_busy()&&lv_tick_elaps(account_tick)>=1000){
+        account_tick=lv_tick_get();
+        char url[512];
+        if(account_setup_take(url,sizeof(url)))browser_open_url(url);
     }
     if(mood_pending&&!service_busy()&&lv_tick_elaps(mood_tick)>700){lv_image_set_src(sprite,&moss_sprite_idle);mood_pending=false;lv_obj_set_style_text_font(status,&lv_font_montserrat_12,0);lv_label_set_text(status,online?LV_SYMBOL_WIFI:"-");}
     time_t now=time(NULL);struct tm tm;

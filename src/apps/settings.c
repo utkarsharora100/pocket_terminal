@@ -73,7 +73,7 @@ void settings_open(void){
         ui_output("Use your Google account on the official YouTube Music site.");
     }else if(page==SET_PC){
         home_button();ui_button(ui_body(),"Start",31,2,53,25,pc_setup,"start");ui_button(ui_body(),"Status",86,2,53,25,pc_setup,"status");ui_button(ui_body(),"Stop",141,2,51,25,pc_setup,"stop");ui_button(ui_body(),"Check",194,2,54,25,diagnostics,NULL);
-        ui_output("Start a temporary HTTPS setup website. Open its address on your PC, verify the certificate and enter the pairing code.");
+        ui_output("Start local setup. Open the shown address on your PC and enter the code. For tokens use encrypted setup from the terminal.");
     }else if(page==SET_STATUS){home_button();ui_label(ui_body(),"Device setup",34,4,210,22);ui_request("setup-status",NULL,NULL,NULL);
     }else{
         home_button();ui_button(ui_body(),"Forest",31,2,71,25,theme,"Forest");ui_button(ui_body(),"Rain",104,2,70,25,theme,"Rain");ui_button(ui_body(),"Moon",176,2,72,25,theme,"Moon");

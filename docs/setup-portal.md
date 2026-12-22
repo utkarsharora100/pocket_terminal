@@ -26,22 +26,24 @@ The first-run screen and installer share the same temporary server. Completing
 setup or choosing Skip records onboarding completion. Retry restarts setup
 with the current LAN address; the portal remains available from Settings.
 
-The setup listener runs on the selected interface for ten minutes at most,
-requires a pairing code and a per-session pairing nonce, then uses a Secure
-HttpOnly SameSite cookie and a CSRF token. It rejects unexpected Host/Origin
-headers, cross-site form submissions and clients outside the selected subnet.
-The same-origin referrer policy preserves browser POST origins. Opaque or
-missing origins require the same unguessable form tokens; explicit foreign
-origins are always rejected. HTTP requests only receive an HTTPS redirect,
-never a settings form. It is not a public web server. Check the displayed
-certificate fingerprint before entering the pairing code or credentials.
-The certificate is reused on the same IP/hostname for up to one year,
-so retrying does not produce a different fingerprint. It remains self-signed;
-normal browser trust warnings cannot be removed without establishing trust.
-The optional SSH transport binds the same handler exclusively to IPv4
-loopback port 8444. SSH local port forwarding encrypts the network traffic,
-and no plaintext settings listener is exposed on Wi-Fi/Ethernet.
-See the README for the commands.
+The default listener binds only to a private IPv4 LAN interface on HTTP
+port 8080, lasts ten minutes, and requires a pairing code, form nonce and
+session CSRF token. It permits ordinary preferences and fixed account-opening
+requests only; credential fields are absent and rejected server-side. HTTP
+is not encrypted: use only a trusted LAN. Authenticated AI connection tests
+require encrypted setup. No account password crosses the portal.
+
+`providers.py` queues only allowlisted provider URLs; the LVGL loop consumes
+requests atomically and launches the Pi's browser. The PC does not store or
+transfer account sessions. The provider website handles account login.
+
+Encrypted setup is available explicitly on HTTPS port 8443 with a Secure
+session cookie, or on SSH-forwarded loopback port 8444. The HTTPS certificate
+is reused per IP/hostname and remains self-signed; verify the fingerprint.
+SSH protects the local HTTP tunnel without requiring a browser certificate.
+All transports reject unexpected Host/Origin headers and cross-site form
+submissions. No plaintext listener accepting sensitive credentials is exposed
+on Wi-Fi or Ethernet.
 
 ## Reproduce the portal test on a computer
 

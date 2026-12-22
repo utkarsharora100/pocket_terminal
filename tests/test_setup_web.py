@@ -148,6 +148,43 @@ class SetupWebTest(unittest.TestCase):
                     server.shutdown()
                     worker.join()
 
+    def test_basic_lan_portal_rejects_secrets_and_launches_fixed_providers(self):
+        target=network.LanTarget("127.0.0.1",ipaddress.ip_network("127.0.0.0/8"))
+        with self.assertRaises(ValueError):
+            SetupServer(target,0,None,PairingSession(),"lan")
+        # Exercise actual HTTP in an isolated local test; permit loopback as
+        # the test network only, without weakening production LAN selection.
+        with tempfile.TemporaryDirectory() as temp,patch.object(common,"STATE",pathlib.Path(temp)),patch.object(network,"PRIVATE",(target.subnet,)):
+            session=PairingSession(code="12345678")
+            with SetupServer(target,0,None,session,"lan") as server:
+                worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
+                cookies=http.cookiejar.CookieJar()
+                opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+                def post(route,fields):
+                    req=urllib.request.Request(server.origin+route,data=urlencode(fields).encode(),headers={"Origin":server.origin})
+                    with opener.open(req,timeout=5) as r:return r.read().decode()
+                try:
+                    with opener.open(server.origin,timeout=5) as r:page=r.read().decode()
+                    nonce=re.search(r'name="pair_nonce" value="([^"]+)"',page).group(1)
+                    body=post("/pair",{"code":"12345678","pair_nonce":nonce})
+                    self.assertIn("Local HTTP",body)
+                    self.assertIn("YouTube Music",body)
+                    self.assertIn("Google Calendar",body)
+                    self.assertNotIn('name="lm_token"',body)
+                    self.assertNotIn('name="youtube_key"',body)
+                    self.assertNotIn('name="spotify_token"',body)
+                    with self.assertRaises(urllib.error.HTTPError):
+                        post("/save",{"csrf":session.csrf,"lm_token":"secret","theme":"Rain"})
+                    self.assertFalse((pathlib.Path(temp)/"settings.json").exists())
+                    with self.assertRaises(urllib.error.HTTPError):
+                        post("/launch",{"csrf":session.csrf,"provider":"https://evil.example"})
+                    self.assertIn("Requested YouTube Music",post("/launch",{"csrf":session.csrf,"provider":"youtube"}))
+                    self.assertEqual((pathlib.Path(temp)/"account-open.txt").read_text(),"https://music.youtube.com/\n")
+                    self.assertIn("Settings saved",post("/save",{"csrf":session.csrf,"theme":"Rain"}))
+                    self.assertEqual(configuration.snapshot()["theme"],"Rain")
+                finally:
+                    server.shutdown();worker.join()
+
     def test_certificate_reused_on_same_address(self):
         with tempfile.TemporaryDirectory() as temp:
             root=pathlib.Path(temp)

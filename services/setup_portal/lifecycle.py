@@ -13,7 +13,7 @@ from . import network, tls, onboarding
 from .server import SetupServer
 from .session import PairingSession
 
-PORT, TUNNEL_PORT, TTL = 8443, 8444, 600
+PORT, TUNNEL_PORT, LAN_PORT, TTL = 8443, 8444, 8080, 600
 STATUS, RESULT, STOP = "setup-web-active.json", "setup-web-result.json", "setup-web.stop"
 
 
@@ -39,6 +39,8 @@ def status():
     if active():
         state = common.read_json(STATUS, {})
         if state and state["expires"] > time.time():
+            if state.get("mode") == "lan":
+                return "Open on PC (10 min):\n"+state["url"]+"\nCode: "+state["code"]+"\nTrusted LAN only; no credentials."
             if state.get("mode") == "tunnel":
                 return ("SSH tunnel setup (10 min):\n"+state["url"]+
                         "\nCode: "+state["code"]+"\nRequires SSH port forwarding to Pi port 8444.")
@@ -52,8 +54,8 @@ def status():
     return "Setup website stopped. "+result.get("message", "Start to create a temporary pairing code.")
 
 
-def serve(mode="https"):
-    if mode not in ("https", "tunnel"):
+def serve(mode="lan"):
+    if mode not in ("https", "tunnel", "lan"):
         raise ValueError("Unknown setup transport.")
     with lock("setup-web-server.lock", blocking=False):
         (common.STATE/STOP).unlink(missing_ok=True)
@@ -61,21 +63,24 @@ def serve(mode="https"):
             if mode == "tunnel":
                 target = network.LanTarget("127.0.0.1", ipaddress.ip_network("127.0.0.0/8"))
                 context, fingerprint, port = None, "", TUNNEL_PORT
+            elif mode == "lan":
+                target = network.discover()
+                context, fingerprint, port = None, "", LAN_PORT
             else:
                 target = network.discover()
                 context, fingerprint = tls.persistent(target, common.STATE/"setup-tls")
                 port = PORT
             session = PairingSession(TTL)
-            with SetupServer(target, port, context, session) as server:
+            with SetupServer(target, port, context, session, mode) as server:
                 common.write_json(STATUS, {"url":server.origin, "code":session.code, "fingerprint":fingerprint, "mode":mode,
-                    "hostname_url":f"https://{target.hostname}:{PORT}" if target.hostname else "", "expires":time.time()+TTL})
+                    "hostname_url":f"{server.scheme}://{target.hostname}:{port}" if target.hostname else "", "expires":time.time()+TTL})
                 while not session.done and not (common.STATE/STOP).exists():
                     server.handle_request()
                 session.closed = True
         except ValueError as exc:
             common.write_json(RESULT, {"message":str(exc)})
         except (OSError, subprocess.SubprocessError):
-            common.write_json(RESULT, {"message":"Could not start setup. Check port 8444." if mode == "tunnel" else "Could not start HTTPS setup. Check OpenSSL, LAN and port 8443."})
+            common.write_json(RESULT, {"message":"Could not start setup. Check port 8444." if mode == "tunnel" else ("Could not start LAN setup. Check LAN and port 8080." if mode == "lan" else "Could not start HTTPS setup. Check OpenSSL, LAN and port 8443.")})
         finally:
             (common.STATE/STATUS).unlink(missing_ok=True)
             (common.STATE/STOP).unlink(missing_ok=True)
@@ -90,11 +95,11 @@ def call(action):
         onboarding.complete()
         call("stop")
         return "Setup skipped. Open Settings → PC setup whenever you are ready."
-    if action in ("restart","tunnel"):
+    if action in ("restart","tunnel","secure"):
         call("stop")
         for _ in range(30):
             if not active():
-                return _start("tunnel" if action == "tunnel" else "https")
+                return _start({"tunnel":"tunnel","secure":"https","restart":"lan"}[action])
             time.sleep(.2)
         raise RuntimeError("Setup website is still closing. Try again in a moment.")
     if action == "status":
@@ -105,7 +110,7 @@ def call(action):
         return "Setup website closing."
     if action != "start":
         raise ValueError("Unknown setup website action.")
-    return _start("https")
+    return _start("lan")
 
 
 def _start(mode):

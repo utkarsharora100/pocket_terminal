@@ -1,4 +1,4 @@
-"""Bounded HTTPS HTTP adapter for the temporary setup session."""
+"""Bounded HTTP adapter with explicit basic-LAN, TLS and SSH transports."""
 import ipaddress
 import ssl
 import socket
@@ -10,7 +10,7 @@ from urllib.parse import parse_qs
 import ai
 import common
 import configuration
-from . import forms, views, onboarding
+from . import forms, views, onboarding, providers, network
 
 
 class SetupServer(ThreadingHTTPServer):
@@ -18,10 +18,17 @@ class SetupServer(ThreadingHTTPServer):
     daemon_threads = True
     timeout = .5
 
-    def __init__(self, target, port, context, session):
-        if context is None and (target.address != "127.0.0.1" or
-                                not target.subnet.subnet_of(ipaddress.ip_network("127.0.0.0/8"))):
-            raise ValueError("SSH tunnel setup must bind only to IPv4 loopback.")
+    def __init__(self, target, port, context, session, transport=None):
+        self.transport = transport or ("https" if context is not None else "tunnel")
+        if self.transport == "lan":
+            if context is not None or not any(target.subnet.subnet_of(n) and ipaddress.ip_address(target.address) in target.subnet for n in network.PRIVATE):
+                raise ValueError("Basic setup must bind to a private LAN.")
+        elif self.transport == "tunnel":
+            if context is not None or target.address != "127.0.0.1" or not target.subnet.subnet_of(ipaddress.ip_network("127.0.0.0/8")):
+                raise ValueError("SSH tunnel setup must bind only to IPv4 loopback.")
+        elif self.transport != "https" or context is None:
+            raise ValueError("Invalid setup transport.")
+        self.sensitive = self.transport != "lan"
         super().__init__((target.address, port), Handler)
         self.context, self.session, self.target = context, session, target
         self.slots = threading.BoundedSemaphore(8)
@@ -153,7 +160,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, views.pairing(self.server.session.pair_nonce))
         if self.path == "/settings":
             if authorized:
-                return self.reply(200, views.settings(self.server.session.csrf))
+                return self.reply(200, views.settings(self.server.session.csrf,sensitive=self.server.sensitive))
             return self.reply(403, views.pairing(self.server.session.pair_nonce, "Your browser has not kept the session cookie. Pair again or press Retry on Moss."))
         return self.reject(404, "This page does not exist. Open the setup address shown on Moss.")
 
@@ -195,20 +202,30 @@ class Handler(BaseHTTPRequestHandler):
         csrf = form.get("csrf", "")
         if not session.authorized(self.cookie(), csrf):
             return self.reject(message="Session or form expired. Reload the setup page, or press Retry on Moss to pair again.")
+        if self.path == "/launch":
+            try:
+                message = providers.request_open(form.get("provider",""))
+                return self.reply(200,views.settings(csrf,message=message,sensitive=self.server.sensitive))
+            except (ValueError,OSError):
+                return self.reply(400,views.settings(csrf,message="Could not request that account service.",error=True,sensitive=self.server.sensitive))
         if self.path not in ("/check", "/save"):
             return self.reject(404)
         changes = {}
         try:
             changes, replacements = forms.decode(form)
+            if not self.server.sensitive and any(k in form or "clear_"+k in form for k in configuration.KEYS):
+                return self.reject(message="Sensitive credentials require encrypted setup. No credentials were saved.")
+            if not self.server.sensitive and self.path == "/check" and ai.token_at(changes.get("endpoint",configuration.snapshot()["endpoint"]),configuration.credential("lm_token")):
+                return self.reject(message="Testing an authenticated LM Studio endpoint requires encrypted setup.")
             if self.path == "/check":
                 settings, secrets = configuration.preview(changes, replacements)
                 try:
-                    models = ai.models_at(settings["endpoint"], ai.token_at(settings["endpoint"], secrets.get("lm_token")))
+                    models = ai.models_at(settings["endpoint"], ai.token_at(settings["endpoint"], secrets.get("lm_token")) if self.server.sensitive else None)
                     message = "LM Studio reachable. " + ("Models: " + ", ".join(models[:8]) if models else "No loaded models.")
                     error = False
                 except (OSError, ValueError, KeyError, TypeError):
                     message, error = "Could not connect to LM Studio. Check its server, URL and token.", True
-                return self.reply(200, views.settings(csrf, changes, message+" Re-enter any new credentials before saving.", error))
+                return self.reply(200, views.settings(csrf, changes, message+(" Re-enter any new credentials before saving." if self.server.sensitive else ""), error,sensitive=self.server.sensitive))
             if not session.claim_save(self.cookie(), csrf):
                 return self.reject()
             success = False
@@ -227,6 +244,6 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 session.release_save(success)
         except ValueError as exc:
-            self.reply(400, views.settings(csrf, changes, str(exc)+" Re-enter any new credentials.", True))
+            self.reply(400, views.settings(csrf, changes, str(exc), True,sensitive=self.server.sensitive))
         except OSError:
-            self.reply(500, views.settings(csrf, changes, "Could not write configuration. Check Pi storage.", True))
+            self.reply(500, views.settings(csrf, changes, "Could not write configuration. Check Pi storage.", True,sensitive=self.server.sensitive))

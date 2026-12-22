@@ -35,7 +35,7 @@ def search(provider, query):
         ]
     else:
         key=os.environ.get("MOSS_YOUTUBE_API_KEY") or credential("youtube_key")
-        if not key:raise ValueError("Add a legacy YouTube key in PC setup.")
+        if not key:raise ValueError("Public video metadata requires a YouTube Data API project key in encrypted setup → Developer features. Normal YouTube Music sign-in needs no key.")
         params=urlencode({"part":"snippet","type":"video","videoCategoryId":"10",
                           "videoEmbeddable":"true","q":query,"maxResults":MAX_RESULTS,"key":key})
         try:raw,_,_=request("https://www.googleapis.com/youtube/v3/search?"+params)

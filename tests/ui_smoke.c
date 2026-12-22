@@ -5,6 +5,7 @@
 #include "browser_history.h"
 #include "browser_view.h"
 #include "web_portal.h"
+#include "account_setup.h"
 #include "network_settings.h"
 #include "ink_pad.h"
 #include "lvgl/src/widgets/buttonmatrix/lv_buttonmatrix_private.h"
@@ -235,6 +236,12 @@ int main(void){
     lv_init();lv_display_t *d=lv_display_create(250,122);lv_display_set_color_format(d,LV_COLOR_FORMAT_I1);
     lv_display_set_buffers(d,buf,NULL,sizeof(buf),LV_DISPLAY_RENDER_MODE_PARTIAL);lv_display_set_flush_cb(d,flush);
     /* Avoid launching a real LAN listener during the hardware-independent test. */
+    char queued_url[512];
+    FILE *queued=fopen(service_path("account-open.txt"),"w");assert(queued);
+    fputs("https://music.youtube.com/\n",queued);fclose(queued);
+    assert(account_setup_take(queued_url,sizeof(queued_url)));
+    assert(!strcmp(queued_url,"https://music.youtube.com/"));
+    assert(!account_setup_take(queued_url,sizeof(queued_url)));
     assert(settings_first_run_pending());
     FILE *setup=fopen(service_path("setup-onboarding.json"),"w");assert(setup);
     fputs("{\"completed\":true}",setup);fclose(setup);
@@ -243,7 +250,7 @@ int main(void){
     settings_first_run();lv_refr_now(d);
     assert(settings_first_run_visible());
     assert(find_button(ui_body(),"Retry")&&find_button(ui_body(),"Wi-Fi")&&find_button(ui_body(),"Skip"));
-    ui_output("Open on PC (10 min):\nhttps://192.168.100.100:8443\nCode: 12345678\nVerify TLS SHA-256:");
+    ui_output("Open on PC (10 min):\nhttp://192.168.100.100:8080\nCode: 12345678\nTrusted LAN only; no credentials.");
     lv_refr_now(d);snapshot("tests/onboarding.pgm");
     setup=fopen(service_path("setup-onboarding.json"),"w");assert(setup);
     fputs("{\"completed\":true}",setup);fclose(setup);
