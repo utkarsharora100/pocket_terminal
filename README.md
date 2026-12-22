@@ -32,6 +32,11 @@ upgrade your OS, enable SPI/I2C, change saved network profiles, or configure an
 audio device. On fresh Pi OS, enable the hardware interfaces first; if NetworkManager
 is not managing Wi-Fi, migrate from the old manager only with local access.
 An unsupported/outdated Raspberry Pi OS repository can prevent installation.
+The C GPIO library is checked by compiling and linking a small program. If
+lgpio is not installed, setup builds a pinned upstream C-only static archive
+in `.deps/lgpio`. There is no dependency on the `liblgpio-dev` apt package,
+no system library installation, and no additional runtime daemon. This still
+requires the kernel to support the GPIO character-device interface.
 
 Run as a normal user with access to GPIO, SPI, I2C, network and audio devices.
 Do not run as root just to make the terminal work. If access fails, configure

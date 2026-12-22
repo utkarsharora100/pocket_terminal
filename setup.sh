@@ -61,6 +61,7 @@ if ! installed libwidevinecdm0; then
     fi
 fi
 git submodule update --init --recursive
+sh tools/install_lgpio.sh
 sh tools/install_math.sh --prepared
 make -j2
 # Stop the old authenticated bridge and select Chromium, which retains the user session.

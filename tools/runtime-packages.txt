@@ -1,7 +1,7 @@
 # Shared package manifest for the existing Pi installer and future OS image.
 git
 build-essential
-liblgpio-dev
+# lgpio is checked or built from pinned source by tools/install_lgpio.sh.
 python3
 python3-pil
 python3-dbus

@@ -6,7 +6,17 @@ CPPFLAGS += -DUSE_LGPIO_LIB=1 -DLV_CONF_INCLUDE_SIMPLE
 CPPFLAGS += -I. -Isrc/ui -Isrc/driver -Isrc/middleware -Isrc/core -Isrc/apps -Isrc/assets -Isrc/middleware
 CFLAGS ?= -O2 -Wall
 CFLAGS += -pthread -MMD -MP
-LDLIBS += -llgpio -lm -pthread -lutil
+# Prefer the private static library when setup built one; otherwise use the
+# existing system C library. No loader configuration is needed.
+LGPIO_DIR := .deps/lgpio
+LGPIO_ARCHIVE := $(wildcard $(LGPIO_DIR)/liblgpio.a)
+ifneq ($(LGPIO_ARCHIVE),)
+CPPFLAGS += -I$(LGPIO_DIR)
+LGPIO_LIB := $(LGPIO_ARCHIVE)
+else
+LGPIO_LIB := -llgpio
+endif
+LDLIBS += $(LGPIO_LIB) -lm -pthread -lrt -lutil
 
 APP_SRCS = main.c src/ui/ui.c src/ui/ink_pad.c \
            src/middleware/epd_hal.c src/middleware/refresh_policy.c src/middleware/touch_hal.c \
@@ -24,10 +34,10 @@ all: $(TARGET)
 check-lvgl:
 	@test -f lvgl/lvgl.h || { echo "Initialize LVGL: git submodule update --init --recursive"; exit 1; }
 
-$(TARGET): $(OBJS) | check-lvgl
+$(TARGET): $(OBJS) makefile $(LGPIO_ARCHIVE) | check-lvgl
 	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
 
-$(BUILD_DIR)/%.o: %.c | check-lvgl
+$(BUILD_DIR)/%.o: %.c makefile | check-lvgl
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
