@@ -20,6 +20,10 @@ class PairingSession:
     def done(self):
         with self.lock:return self.closed or time.monotonic()>=self.expires
 
+    def remaining_seconds(self):
+        with self.lock:
+            return 0 if self.done else max(1, int(self.expires-time.monotonic()))
+
     def valid_pair_nonce(self,nonce):
         with self.lock:
             return not self.done and hmac.compare_digest(nonce.encode(),self.pair_nonce.encode())

@@ -9,6 +9,7 @@ import ssl
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 import urllib.error
@@ -82,6 +83,8 @@ class SetupWebTest(unittest.TestCase):
                     self.assertIn("value=\""+session.csrf+"\"",body)
                     self.assertIn("LM Studio URL",request("/settings/ai"))
                     self.assertTrue(next(iter(cookies)).secure)
+                    self.assertEqual(next(iter(cookies)).name, "__Host-MossSetupTLS")
+                    self.assertLessEqual(next(iter(cookies)).expires, time.time()+600)
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":"bad","theme":"Rain"},False)
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"Rain"},headers={"Origin":"https://evil.example"})
                     with self.assertRaises(urllib.error.HTTPError):request("/save",{"csrf":session.csrf,"theme":"invalid"})
@@ -176,7 +179,8 @@ class SetupWebTest(unittest.TestCase):
                     self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":"stale"}))
                     self.assertEqual(session.cookie,original)
                     previous=opener
-                    opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+                    new_cookies=http.cookiejar.CookieJar()
+                    opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(new_cookies))
                     with self.assertRaises(urllib.error.HTTPError):get("/settings")
                     page=get("/")
                     nonce=re.search(r'name="pair_nonce" value="([^"]+)"',page).group(1)
@@ -184,7 +188,17 @@ class SetupWebTest(unittest.TestCase):
                     self.assertEqual(session.cookie,original)
                     self.assertIn("Welcome to Moss",post("/pair",{"code":"12345678","pair_nonce":nonce}))
                     self.assertNotEqual(session.cookie,original)
-                    with self.assertRaises(urllib.error.HTTPError):get("/settings",previous)
+                    self.assertEqual(next(iter(new_cookies)).name,"MossSetupLAN")
+                    self.assertFalse(next(iter(new_cookies)).secure)
+                    with self.assertRaises(urllib.error.HTTPError) as stale:
+                        get("/settings",previous)
+                    self.assertIn("Max-Age=0",stale.exception.headers.get("Set-Cookie"))
+                    self.assertEqual(len(cookies),0)
+                    self.assertEqual(len(new_cookies),1)
+                    # Stale forms must not replace a working session cookie.
+                    with self.assertRaises(urllib.error.HTTPError):
+                        post("/save",{"csrf":"old","section":"device","theme":"Rain"})
+                    self.assertEqual(len(new_cookies),1)
                     for section in ("overview","accounts","ai","device","local","developer","diagnostics"):
                         page=get("/settings/"+section)
                         self.assertEqual(page.count('aria-current="page"'),1)
@@ -214,8 +228,39 @@ class SetupWebTest(unittest.TestCase):
                     self.assertIn("Google Calendar",get("/settings/accounts"))
                     self.assertIn("Setup complete",post("/finish",{"csrf":session.csrf}))
                     self.assertFalse(onboarding.pending())
+                    self.assertEqual(len(new_cookies),0)
                 finally:
                     server.shutdown();worker.join()
+
+
+    def test_restart_clears_stale_cookie_and_ignores_legacy_tls_cookie(self):
+        target=network.LanTarget("127.0.0.1",ipaddress.ip_network("127.0.0.0/8"))
+        with tempfile.TemporaryDirectory() as temp,patch.object(common,"STATE",pathlib.Path(temp)),patch.object(network,"PRIVATE",(target.subnet,)):
+            jar=http.cookiejar.CookieJar()
+            jar.set_cookie(http.cookiejar.Cookie(
+                version=0,name="MossSetup",value="obsolete-secure-token",
+                port=None,port_specified=False,domain="127.0.0.1",
+                domain_specified=False,domain_initial_dot=False,path="/",
+                path_specified=True,secure=True,expires=None,discard=True,
+                comment=None,comment_url=None,rest={"HttpOnly":None}))
+            opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+            for code in ("12345678","05344095"):
+                session=PairingSession(code=code)
+                with SetupServer(target,0,None,session,"lan") as server:
+                    worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
+                    try:
+                        # No cookie from a former server should survive the pairing page.
+                        with opener.open(server.origin,timeout=5) as r:page=r.read().decode()
+                        self.assertEqual([c.name for c in jar],["MossSetup"])
+                        nonce=re.search(r'name="pair_nonce" value="([^"]+)"',page).group(1)
+                        data=urlencode({"code":code,"pair_nonce":nonce}).encode()
+                        req=urllib.request.Request(server.origin+"/pair",data=data,headers={"Origin":server.origin})
+                        with opener.open(req,timeout=5) as r:self.assertIn("Welcome to Moss",r.read().decode())
+                        current=next(c for c in jar if c.name=="MossSetupLAN")
+                        self.assertEqual(current.value,session.cookie)
+                        self.assertNotEqual(current.value,code)
+                    finally:
+                        server.shutdown();worker.join()
 
     def test_certificate_reused_on_same_address(self):
         with tempfile.TemporaryDirectory() as temp:

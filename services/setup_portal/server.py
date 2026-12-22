@@ -29,6 +29,10 @@ class SetupServer(ThreadingHTTPServer):
         elif self.transport != "https" or context is None:
             raise ValueError("Invalid setup transport.")
         self.sensitive = self.transport != "lan"
+        # Cookies are scoped to hosts, not ports. Keep HTTP separate from
+        # previous HTTPS sessions, which plaintext cannot overwrite.
+        self.cookie_name = {"lan":"MossSetupLAN", "tunnel":"MossSetupTunnel",
+                            "https":"__Host-MossSetupTLS"}[self.transport]
         super().__init__((target.address, port), Handler)
         self.context, self.session, self.target = context, session, target
         self.slots = threading.BoundedSemaphore(8)
@@ -128,12 +132,23 @@ class Handler(BaseHTTPRequestHandler):
     def cookie(self):
         try:
             cookie = SimpleCookie(self.headers.get("Cookie", ""))
-            return cookie["MossSetup"].value if "MossSetup" in cookie else ""
+            return cookie[self.server.cookie_name].value if self.server.cookie_name in cookie else ""
         except CookieError:
             return ""
 
+    def cookie_header(self, token=""):
+        secure = "; Secure" if self.server.context is not None else ""
+        age = self.server.session.remaining_seconds() if token else 0
+        return ("Set-Cookie", f"{self.server.cookie_name}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{secure}")
+
+    def pairing_reply(self, status=200, message=""):
+        # Clear only the transport's session cookie, not provider cookies.
+        return self.reply(status, views.pairing(self.server.session.pair_nonce, message),
+                          headers=(self.cookie_header(),))
+
     def reject(self, status=403, message="Open the setup address shown on Moss and pair again."):
-        self.reply(status, views.result("Setup request rejected", message))
+        self.reply(status, views.result("Setup request rejected", message),
+                   headers=(self.cookie_header(),) if status == 410 else ())
 
     def validate_post_origin(self):
         # Explicit foreign origins are never accepted. Opaque or missing
@@ -159,14 +174,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             if authorized:
                 return self.redirect("/settings")
-            return self.reply(200, views.pairing(self.server.session.pair_nonce))
+            return self.pairing_reply()
         if self.path == "/settings" or self.path.startswith("/settings/"):
             section = "overview" if self.path == "/settings" else self.path[len("/settings/"):]
             if section not in views.SECTIONS:
                 return self.reject(404, "Unknown settings page.")
             if authorized:
                 return self.reply(200, views.settings(self.server.session.csrf, sensitive=self.server.sensitive, section=section))
-            return self.reply(403, views.pairing(self.server.session.pair_nonce, "Your browser has not kept the session cookie. Pair again or press Retry on Moss."))
+            return self.pairing_reply(403, "Your pairing session is no longer valid. Enter the current code to reconnect.")
         return self.reject(404, "This page does not exist. Open the setup address shown on Moss.")
 
     def read_form(self):
@@ -194,21 +209,22 @@ class Handler(BaseHTTPRequestHandler):
             if session.authorized(self.cookie()):
                 return self.redirect("/settings")
             if not session.valid_pair_nonce(form.get("pair_nonce", "")):
-                return self.reply(403, views.pairing(session.pair_nonce, "This form is stale. Reload the setup page and enter the current code."))
+                return self.pairing_reply(403, "This form is stale. Enter the current code using this refreshed form.")
             token = session.pair(form.get("code", "").strip())
             if token:
-                secure = "; Secure" if self.server.context is not None else ""
-                return self.redirect("/settings", (("Set-Cookie", f"MossSetup={token}; Path=/; HttpOnly; SameSite=Strict{secure}"),))
+                return self.redirect("/settings", (self.cookie_header(token),))
             if session.saving:
                 message = "A save is in progress. Wait a moment and retry."
             elif session.done:
                 message = "Too many incorrect attempts. Press Retry on Moss for a new code."
             else:
                 message = f"Incorrect pairing code. {5-session.attempts} attempts left."
-            return self.reply(403, views.pairing(session.pair_nonce, message))
+            return self.pairing_reply(403, message)
         csrf = form.get("csrf", "")
+        if not session.authorized(self.cookie()):
+            return self.pairing_reply(403, "Your pairing session is no longer valid. Enter the current code to reconnect.")
         if not session.authorized(self.cookie(), csrf):
-            return self.reject(message="Session or form expired. Reload the setup page, or press Retry on Moss to pair again.")
+            return self.reject(message="Form expired. Reload the settings page before trying again.")
         if self.path == "/launch":
             try:
                 message = providers.request_open(form.get("provider",""))
@@ -223,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
                 onboarding.complete()
                 common.write_json("setup-web-result.json", {"message":"Setup complete. Restart Moss to apply all preferences."})
                 success = True
-                return self.reply(200, views.result("Setup complete", "You can close this tab. Restart Moss to apply all preferences."))
+                return self.reply(200, views.result("Setup complete", "You can close this tab. Restart Moss to apply all preferences."), headers=(self.cookie_header(),))
             except OSError:
                 return self.reply(500, views.settings(csrf, message="Could not finish setup. Check Pi storage.", error=True, sensitive=self.server.sensitive))
             finally:
@@ -273,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
                     common.write_json("setup-web-result.json", {"message":"Settings saved. Restart Moss to apply all preferences."})
                 except OSError:
                     pass  # Configuration itself has already been committed.
-                self.reply(200, views.result("Settings saved", "Setup is closing. Restart Moss to apply all preferences."))
+                self.reply(200, views.result("Settings saved", "Setup is closing. Restart Moss to apply all preferences."), headers=(self.cookie_header(),))
             finally:
                 session.release_save(success)
         except ValueError as exc:

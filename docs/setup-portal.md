@@ -30,7 +30,9 @@ The default listener binds only to a private IPv4 LAN interface on HTTP
 port 8080, lasts ten minutes, and requires a pairing code, form nonce and
 session CSRF token. An already paired browser redirects to the overview;
 entering the current code in a new browser rotates the session cookie and
-CSRF token. Save each settings section separately, then choose Finish setup
+CSRF token. HTTP LAN, SSH and HTTPS use distinct cookie names; stale cookies
+are expired and new session tokens expire with the pairing window. The pairing
+code itself is never written to a browser cookie. Save each settings section separately, then choose Finish setup
 to complete onboarding and close the listener. It permits ordinary preferences and fixed account-opening
 requests only; credential fields are absent and rejected server-side. HTTP
 is not encrypted: use only a trusted LAN. Authenticated AI connection tests
