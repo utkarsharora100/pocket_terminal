@@ -23,7 +23,7 @@ APP_SRCS = main.c src/ui/ui.c \
            src/middleware/tick_hal.c \
            src/driver/DEV_Config.c src/driver/EPD_2in13_V4.c \
            src/driver/GT1151.c
-APP_SRCS += src/core/service.c src/core/process.c src/apps/terminal.c src/apps/network_settings.c src/apps/solomon.c src/apps/registry.c src/assets/solomon_art.c
+APP_SRCS += src/core/service.c src/core/process.c src/apps/terminal.c src/apps/network_settings.c src/apps/solomon.c src/apps/registry.c src/assets/solomon_art.c src/assets/solomon_fonts.c $(wildcard src/assets/sol_atlas_*.c)
 LVGL_SRCS = $(shell if [ -d lvgl/src ]; then find lvgl/src -name '*.c'; fi)
 OBJS = $(addprefix $(BUILD_DIR)/,$(APP_SRCS:.c=.o) $(LVGL_SRCS:.c=.o))
 DEPS = $(OBJS:.o=.d)

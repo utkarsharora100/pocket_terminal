@@ -49,3 +49,9 @@ This is a **password-free private-LAN editor**. Anyone on that LAN may inspect o
 Scripts run without additional privileges; the runner uses Linux no-new-privileges and refuses to start as root. This is not a sandbox: approved shell code can access the current user's files, network and devices and must be trusted. Privileged scripts are not enabled in this version. For ordinary device settings, use NetworkManager/BlueZ permissions rather than launching the whole GUI with sudo.
 
 The Python compiler/runner tests use real Bash and run via `make test`. Hardware checks still need a Pi and the existing panel. The artwork is stored as packed 1-bit LVGL images and regenerated with `python3 tools/solomon_art.py` (Pillow is only needed to regenerate art, not to run the Pi UI).
+
+## Illustrated instrument library
+
+Choose **Artwork** in the portal to browse 103 original illustrations, with category filtering, search, selection preview and live animation preview. Each approved revision carries the chosen art into the rack thumbnail and execution view. The home workshop has four time-of-day scenes. The 14 three-frame sequences respond to actual execution stages and completion/failure/cancellation; they do not loop on the e-paper display. Custom one-bit Label, Console and Sign fonts are compiled into the UI.
+
+The asset sheets live in `design/collection-preview.png`, `design/home-variants.png`, and `design/font-preview.png`. They are review sheets, not runtime dependencies.

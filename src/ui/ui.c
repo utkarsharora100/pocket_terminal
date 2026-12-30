@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "solomon.h"
 #include "solomon_art.h"
+#include "solomon_fonts.h"
 #include "apps.h"
 #include "process.h"
 
@@ -32,7 +33,7 @@ static lv_obj_t *panel(lv_obj_t *parent,int x,int y,int w,int h){
     lv_obj_set_style_bg_color(o,lv_color_white(),0);lv_obj_set_style_bg_opa(o,LV_OPA_COVER,0);lv_obj_remove_flag(o,LV_OBJ_FLAG_SCROLLABLE);return o;
 }
 lv_obj_t *ui_label(lv_obj_t *parent,const char *text,int x,int y,int w,int h){
-    lv_obj_t *o=lv_label_create(parent);lv_obj_remove_style_all(o);lv_obj_set_style_text_font(o,&lv_font_montserrat_12,0);
+    lv_obj_t *o=lv_label_create(parent);lv_obj_remove_style_all(o);lv_obj_set_style_text_font(o,&sol_font_label,0);
     lv_obj_set_style_text_color(o,lv_color_black(),0);lv_obj_set_pos(o,x,y);lv_obj_set_width(o,w);
     if(h>0){lv_obj_set_height(o,h);lv_label_set_long_mode(o,LV_LABEL_LONG_MODE_DOTS);}
     lv_label_set_text(o,text);return o;
@@ -100,7 +101,7 @@ static void prompt_create(const char *title,const char *initial,bool password,te
     /* A blinking cursor would trigger endless physical e-paper refreshes. */
     lv_obj_set_style_anim_duration(editor,0,LV_PART_CURSOR);
     lv_textarea_set_max_length(editor,2000);lv_textarea_set_password_mode(editor,password);
-    lv_obj_set_style_text_font(editor,&lv_font_montserrat_12,0);lv_obj_set_style_pad_all(editor,2,0);
+    lv_obj_set_style_text_font(editor,&sol_font_console,0);lv_obj_set_style_pad_all(editor,2,0);
     lv_obj_set_size(editor,248,21);lv_obj_align(editor,LV_ALIGN_TOP_LEFT,1,21);
     lv_textarea_set_text(editor,initial?initial:"");
     lv_textarea_set_cursor_pos(editor,LV_TEXTAREA_CURSOR_LAST);
@@ -116,7 +117,7 @@ static void prompt_create(const char *title,const char *initial,bool password,te
     lv_obj_set_style_border_color(kb,lv_color_black(),LV_PART_ITEMS);
     lv_obj_set_style_border_width(kb,1,LV_PART_ITEMS);lv_obj_set_style_radius(kb,2,LV_PART_ITEMS);
     lv_keyboard_set_popovers(kb,false);lv_keyboard_set_textarea(kb,editor);
-    lv_obj_set_style_text_font(kb,&lv_font_montserrat_12,LV_PART_ITEMS);
+    lv_obj_set_style_text_font(kb,&sol_font_console,LV_PART_ITEMS);
     lv_obj_add_event_cb(kb,prompt_submit,LV_EVENT_READY,NULL);lv_obj_add_event_cb(kb,prompt_cancel,LV_EVENT_CANCEL,NULL);
     on_text=done;
     if(suggest&&!password){
@@ -139,7 +140,7 @@ lv_obj_t *ui_output_image(const char *text,const lv_image_dsc_t *image){
     output=panel(body,2,29,246,72);lv_obj_set_style_border_width(output,1,0);lv_obj_add_flag(output,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(output,LV_DIR_VER);
     lv_obj_t *im=NULL;int y=2;if(image){im=lv_image_create(output);lv_image_set_src(im,image);lv_obj_set_pos(im,image->header.w>200?0:2,image->header.w>200?0:2);y+=image->header.h+2;}
-    lv_obj_t *label=ui_label(output,text,3,y,237,0);lv_obj_set_style_text_font(label,&lv_font_montserrat_12,0);
+    lv_obj_t *label=ui_label(output,text,3,y,237,0);lv_obj_set_style_text_font(label,&sol_font_console,0);
     if(current==APP_TERMINAL){lv_obj_update_layout(output);lv_obj_scroll_to_y(output,lv_obj_get_scroll_bottom(output),LV_ANIM_OFF);}
     if(image&&image->header.w>200)lv_obj_remove_flag(output,LV_OBJ_FLAG_SCROLLABLE);
     return im;
@@ -162,7 +163,7 @@ void ui_set_theme(const char *name){
 void ui_init(void){
     screen=panel(NULL,0,0,250,122);body=panel(screen,0,21,250,101);header=panel(screen,0,0,250,21);
     ui_button(header,"<",0,0,21,20,go,(void*)(intptr_t)APP_HOME);
-    heading=ui_label(header,"SOLOMON",23,1,91,19);
+    heading=ui_label(header,"SOLOMON",23,1,91,19);lv_obj_set_style_text_font(heading,&sol_font_sign,0);
     ui_button(header,"Menu",116,0,39,20,menu,NULL);
     status=ui_label(header,"",157,1,28,19);clock_label=ui_label(header,"--:--",189,1,60,19);
     ui_set_theme("Workshop");lv_screen_load(screen);ui_open(APP_HOME);

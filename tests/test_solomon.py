@@ -60,6 +60,47 @@ class CompilerTests(unittest.TestCase):
             if s.status().get("runid")=="cancel-test" and s.status()["state"]=="stopped":break
             time.sleep(.05)
         self.assertEqual(s.status()["state"],"stopped");proc.wait(timeout=4)
+    def test_art_catalog(self):
+        import base64, hashlib, struct
+        catalog=s.ART_CATALOG
+        self.assertEqual(len(catalog),103)
+        self.assertEqual(len({a["id"] for a in catalog}),len(catalog))
+        hashes=set()
+        for a in catalog:
+            data=base64.b64decode(a["preview"])
+            self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II",data[16:24]),(88,72))
+            hashes.add(hashlib.sha256(data).digest())
+            self.assertIn(a["animation"],s.MOTION_CATALOG)
+            self.assertLessEqual(len(a["id"]),15)
+        self.assertEqual(len(hashes),len(catalog))
+    def test_motion_catalog(self):
+        import base64, hashlib, struct
+        self.assertEqual(len(s.MOTION_CATALOG),14)
+        hashes=set()
+        for name,frames in s.MOTION_CATALOG.items():
+            self.assertEqual(len(frames),3)
+            for f in frames:
+                data=base64.b64decode(f)
+                self.assertEqual(struct.unpack(">II",data[16:24]),(24,24))
+                hashes.add(hashlib.sha256(data).digest())
+        self.assertEqual(len(hashes),42)
+    def test_extended_art_selection(self):
+        a=s.save("Art test","loc_observatory","echo test\n")
+        self.assertEqual(s.get(a["id"])["art"],"loc_observatory")
+        with self.assertRaises(ValueError):s.save("Invalid","no_such_asset","echo test\n")
+    def test_native_art_registry(self):
+        root=Path(__file__).resolve().parents[1]
+        # Every browser selection maps to a compiled illustration and thumbnail.
+        index=(root/"src/assets/sol_atlas_index.c").read_text()
+        for a in s.ART_CATALOG:
+            self.assertIn('{"'+a["id"]+'","'+a["animation"]+'"',index)
+        for name in s.MOTION_CATALOG:
+            self.assertIn('{"'+name+'",{',index)
+        fonts=(root/"src/assets/solomon_fonts.c").read_text()
+        for name in ("label","console","sign"):
+            self.assertIn("const lv_font_t sol_font_"+name,fonts)
+        self.assertEqual(fonts.count(".range_length=95"),3)
     def test_no_network_run_route(self):
         self.assertNotIn("/api/run",Path(s.__file__).read_text())
         self.assertNotIn("/api/approve",Path(s.__file__).read_text())

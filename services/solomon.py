@@ -28,7 +28,9 @@ LIMIT = 12000
 PORT = 8766
 ID = re.compile(r"[a-f0-9]{64}")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,31}")
-ART = {"tape", "radio", "scope", "terminal", "robot"}
+ART_CATALOG = json.loads(Path(__file__).with_name("solomon_art_catalog.json").read_text())
+ART = frozenset(item["id"] for item in ART_CATALOG)
+MOTION_CATALOG = json.loads(Path(__file__).with_name("solomon_motion_catalog.json").read_text())
 MAX_DRAFTS = 64
 PRIVATE = [ipaddress.ip_network(s) for s in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")]
 def private(ip):
@@ -274,7 +276,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(status);self.send_header("Content-Type",kind+"; charset=utf-8")
         self.send_header("Content-Length",str(len(raw)));self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff");self.send_header("X-Frame-Options","DENY")
-        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers();self.wfile.write(raw)
     def allowed(self):
         host=f"{self.server.server_address[0]}:{PORT}"
@@ -283,6 +285,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.allowed(): return self.send(403,{"error":"Local network only."})
         if self.path=="/": return self.send(200,Path(__file__).with_name("solomon_portal.html").read_bytes(),"text/html")
         if self.path=="/api/list": return self.send(200,listing())
+        if self.path=="/api/art": return self.send(200,ART_CATALOG)
+        if self.path=="/api/motions": return self.send(200,MOTION_CATALOG)
         if self.path=="/api/status": return self.send(200,status())
         self.send(404,{"error":"Not found."})
     def do_POST(self):
