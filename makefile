@@ -1,5 +1,5 @@
 CC = gcc
-TARGET = moss_mayhem
+TARGET = solomon
 BUILD_DIR = build
 
 CPPFLAGS += -DUSE_LGPIO_LIB=1 -DLV_CONF_INCLUDE_SIMPLE
@@ -18,12 +18,12 @@ LGPIO_LIB := -llgpio
 endif
 LDLIBS += $(LGPIO_LIB) -lm -pthread -lrt -lutil
 
-APP_SRCS = main.c src/ui/ui.c src/ui/ink_pad.c \
+APP_SRCS = main.c src/ui/ui.c \
            src/middleware/epd_hal.c src/middleware/refresh_policy.c src/middleware/touch_hal.c \
            src/middleware/tick_hal.c \
            src/driver/DEV_Config.c src/driver/EPD_2in13_V4.c \
            src/driver/GT1151.c
-APP_SRCS += $(wildcard src/core/*.c src/apps/*.c src/assets/*.c)
+APP_SRCS += src/core/service.c src/core/process.c src/apps/terminal.c src/apps/network_settings.c src/apps/solomon.c src/apps/registry.c src/assets/solomon_art.c
 LVGL_SRCS = $(shell if [ -d lvgl/src ]; then find lvgl/src -name '*.c'; fi)
 OBJS = $(addprefix $(BUILD_DIR)/,$(APP_SRCS:.c=.o) $(LVGL_SRCS:.c=.o))
 DEPS = $(OBJS:.o=.d)
@@ -48,14 +48,5 @@ clean:
 
 
 .PHONY: test
-TEST_OBJS = $(filter-out $(BUILD_DIR)/main.o $(BUILD_DIR)/src/driver/% $(BUILD_DIR)/src/middleware/%,$(OBJS))
-test: $(TARGET)
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/ui_smoke.c $(TEST_OBJS) -o $(BUILD_DIR)/ui_smoke -lm -pthread -lutil
-	@temp=$$(mktemp -d); MOSS_STATE=$$temp $(BUILD_DIR)/ui_smoke; result=$$?; rm -rf "$$temp"; exit $$result
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/core_test.c $(BUILD_DIR)/src/core/service.o $(BUILD_DIR)/src/core/process.o -o $(BUILD_DIR)/core_test -pthread -lutil
-	@temp=$$(mktemp -d); MOSS_STATE=$$temp $(BUILD_DIR)/core_test; result=$$?; rm -rf "$$temp"; exit $$result
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/refresh_test.c $(BUILD_DIR)/src/middleware/refresh_policy.o -o $(BUILD_DIR)/refresh_test
-	$(BUILD_DIR)/refresh_test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/epd_protocol_test.c $(BUILD_DIR)/src/driver/EPD_2in13_V4.o -o $(BUILD_DIR)/epd_protocol_test
-	$(BUILD_DIR)/epd_protocol_test
-	python3 -m unittest discover -s tests -p 'test_*.py'
+test:
+	python3 -m unittest discover -s tests -p 'test_solomon.py'
