@@ -61,6 +61,76 @@ def get(key):
 def digest(name, art, source):
     return hashlib.sha256(json.dumps([name,art,source],ensure_ascii=False).encode()).hexdigest()
 
+def runtime_helpers(marker):
+    """Bash API, with a separate event descriptor in the runner."""
+    return r"""__solomon_marker=MARKER
+__solomon_fd="${SOLOMON_EVENT_FD:-1}"
+readonly __solomon_marker __solomon_fd
+solomon_progress() {
+    if [[ $# != 2 ]] || [[ ! $1 =~ ^(0|[1-9][0-9]{0,17})$ || ! $2 =~ ^[1-9][0-9]{0,17}$ ]] || (( $1 > $2 )); then
+        printf '%s\n' 'solomon_progress: expected completed total, 0 <= completed <= total' >&2
+        return 2
+    fi
+    printf '%s["work",%s,%s]\n' "$__solomon_marker" "$1" "$2" >&"$__solomon_fd"
+}
+solomon_indeterminate() {
+    printf '%s["unknown"]\n' "$__solomon_marker" >&"$__solomon_fd"
+}
+solomon_apt() {
+    solomon_indeterminate
+    local rc=0
+    command apt-get -o "APT::Status-Fd=$__solomon_fd" "$@" || rc=$?
+    solomon_indeterminate
+    return "$rc"
+}
+""".replace("MARKER",shlex.quote(marker),1)
+
+def progress_label(state):
+    pct=state.get("progress",-1)
+    kind=state.get("progress_kind","checkpoint" if pct>=0 else "unknown")
+    if pct<0: return "Progress unknown"
+    if kind=="measured": return f"Work {pct}%"
+    if kind=="apt-download": return f"APT download {pct}%"
+    if kind=="apt-install": return f"APT install {pct}%"
+    if kind=="complete": return "Complete 100%"
+    return f"Checkpoint {pct}%"
+
+def reset_progress(state):
+    state.update(progress=-1,progress_kind="unknown",work_done=None,work_total=None)
+
+def number(value):
+    return type(value) is int and 0<=value<=999999999999999999
+
+def consume_event(state,line,marker):
+    """Update only from real runtime events, never ordinary log percentages."""
+    if line.startswith(marker):
+        try:
+            event=json.loads(line[len(marker):])
+            if not isinstance(event,list) or not event: return False
+            kind=event[0]
+            if kind=="stage" and len(event)==3 and number(event[1]) and isinstance(event[2],str):
+                if state.get("progress_kind")!="measured": reset_progress(state)
+                state.update(stage=event[1],message=event[2][:100])
+            elif kind=="progress" and len(event)==2 and number(event[1]) and event[1]<=100:
+                state.update(progress=event[1],progress_kind="checkpoint",work_done=None,work_total=None)
+            elif kind=="work" and len(event)==3 and number(event[1]) and number(event[2]) and 0<event[2] and event[1]<=event[2]:
+                state.update(progress=event[1]*100//event[2],progress_kind="measured",work_done=event[1],work_total=event[2])
+            elif kind=="unknown" and len(event)==1:
+                reset_progress(state)
+            elif kind=="message" and len(event)==2 and isinstance(event[1],str):
+                state["message"]=event[1][:100]
+            else: return False
+            return True
+        except (ValueError,IndexError,TypeError): return False
+    # Native APT machine status stream: phase-specific values, not overall script percentages.
+    match=re.fullmatch(r"(dlstatus|pmstatus):[^:]*:(\d{1,3}(?:\.\d+)?):(.*)",line)
+    if match:
+        percent=float(match[2])
+        if 0<=percent<=100:
+            state.update(progress=int(percent),progress_kind="apt-download" if match[1]=="dlstatus" else "apt-install",work_done=None,work_total=None,message=match[3][:100] or "APT working")
+            return True
+    return False
+
 def compile_script(source, marker):
     """Standalone directives are executable stage markers, not shell arguments.
     Put them at command boundaries, never inside quotes or here-documents."""
@@ -98,8 +168,9 @@ def compile_script(source, marker):
                 stages.append(words[0])
                 event=["stage",len(stages),words[0]]
             else: event=["message",words[0]]
-        result.append(indent+"printf '%s\\n' "+shlex.quote(marker+json.dumps(event,ensure_ascii=True,separators=(",",":"))))
-    return "\n".join(result)+"\n",stages
+        result.append(indent+"printf '%s\\n' "+shlex.quote(marker+json.dumps(event,ensure_ascii=True,separators=(",",":")))+' >&"$__solomon_fd"')
+    first=result.pop(0)+"\n" if result and result[0].startswith("#!") else ""
+    return first+runtime_helpers(marker)+"\n"+"\n".join(result)+"\n",stages
 
 def validate(source):
     compiled, stages=compile_script(source,"SOLOMON:CHECK:")
@@ -168,7 +239,7 @@ def worker(key,runid):
         doc=get(key)
         marker="SOLOMON:"+secrets.token_hex(16)+":"
         code,stages=compile_script(doc["source"],marker)
-        state={"state":"running","runid":runid,"id":key,"name":doc["name"],"stage":0,"total":len(stages),"progress":-1,"message":"Starting","log":"","exit":None}
+        state={"state":"running","runid":runid,"id":key,"name":doc["name"],"stage":0,"total":len(stages),"progress":-1,"progress_kind":"unknown","work_done":None,"work_total":None,"message":"Starting","log":"","exit":None}
         stop=ROOT/"stop"
         stop.unlink(missing_ok=True)
         write(ROOT/"run.json",state)
@@ -176,51 +247,57 @@ def worker(key,runid):
         p=None
         selector=None
         reason=None
+        event_read=event_write=None
         try:
             with tempfile.NamedTemporaryFile(dir=ROOT,suffix=".sh",mode="w",delete=False) as f:
                 f.write(code);script=f.name
-            p=subprocess.Popen(["/bin/bash","--noprofile","--norc",script],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True,preexec_fn=restricted,env={"PATH":"/usr/local/bin:/usr/bin:/bin","HOME":str(Path.home()),"LANG":"C.UTF-8"},cwd=Path.home())
+            event_read,event_write=os.pipe()
+            p=subprocess.Popen(["/bin/bash","--noprofile","--norc",script],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True,preexec_fn=restricted,pass_fds=(event_write,),env={"PATH":"/usr/local/bin:/usr/bin:/bin","HOME":str(Path.home()),"LANG":"C.UTF-8","SOLOMON_EVENT_FD":str(event_write)},cwd=Path.home())
+            os.close(event_write);event_write=None
             selector=selectors.DefaultSelector()
-            selector.register(p.stdout,selectors.EVENT_READ)
-            buffer=b""
+            selector.register(p.stdout,selectors.EVENT_READ,"log")
+            selector.register(event_read,selectors.EVENT_READ,"event")
+            buffers={"log":b"","event":b""}
             deadline=time.monotonic()+3600
             last_write=0.0
             dirty=False
-            def consume(raw):
+            def consume(raw,channel):
                 nonlocal dirty
                 line=raw.decode("utf-8","replace").rstrip("\r")
-                if line.startswith(marker):
-                    try:
-                        event=json.loads(line[len(marker):])
-                        if event[0]=="stage": state.update(stage=event[1],message=event[2])
-                        elif event[0]=="progress": state["progress"]=event[1]
-                        elif event[0]=="message": state["message"]=event[1]
-                    except (ValueError,IndexError,TypeError): pass
+                if channel=="event":
+                    if not consume_event(state,line,marker):
+                        state["log"]=(state["log"]+line+"\n")[-8000:]
                 else:
                     state["log"]=(state["log"]+line+"\n")[-8000:]
                 dirty=True
-            while True:
+            while selector.get_map():
                 if stop.exists() or time.monotonic()>deadline:
                     reason="Stopped" if stop.exists() else "Time limit reached"
                     break
-                if selector.select(.25):
-                    chunk=os.read(p.stdout.fileno(),4096)
-                    if not chunk: break
-                    buffer+=chunk
-                    while b"\n" in buffer:
-                        line,buffer=buffer.split(b"\n",1);consume(line)
-                    if len(buffer)>8192: consume(buffer);buffer=b""
-                if dirty and time.monotonic()-last_write>=.25:
-                    write(ROOT/"run.json",state);last_write=time.monotonic();dirty=False
+                for key_event,_ in selector.select(.25):
+                    channel=key_event.data
+                    chunk=os.read(key_event.fd,4096)
+                    if not chunk:
+                        if buffers[channel]:consume(buffers[channel],channel);buffers[channel]=b""
+                        selector.unregister(key_event.fileobj)
+                        continue
+                    buffers[channel]+=chunk
+                    while b"\n" in buffers[channel]:
+                        line,buffers[channel]=buffers[channel].split(b"\n",1);consume(line,channel)
+                    if len(buffers[channel])>8192:consume(buffers[channel],channel);buffers[channel]=b""
+                now=time.monotonic()
+                if dirty and now-last_write>=.25:
+                    write(ROOT/"run.json",state);last_write=now;dirty=False
                 if p.poll() is not None and not selector.select(0): break
-            if buffer: consume(buffer)
+            for channel,buffer in buffers.items():
+                if buffer: consume(buffer,channel)
             if reason:
                 os.killpg(p.pid,signal.SIGTERM)
                 try: p.wait(timeout=2)
                 except subprocess.TimeoutExpired: os.killpg(p.pid,signal.SIGKILL)
             code=p.wait(timeout=3)
             state.update(state="stopped" if reason else "done" if code==0 else "failed",exit=code,message=reason or ("Complete" if code==0 else f"Exit {code}"))
-            if code==0 and not reason: state["progress"]=100
+            if code==0 and not reason: state.update(progress=100,progress_kind="complete")
         except Exception as exc:
             state.update(state="failed",message=str(exc)[:160],exit=-1)
         finally:
@@ -229,6 +306,8 @@ def worker(key,runid):
                 except ProcessLookupError: pass
                 p.wait()
             if selector: selector.close()
+            if event_read is not None: os.close(event_read)
+            if event_write is not None: os.close(event_write)
             if p is not None and p.stdout: p.stdout.close()
             if script: Path(script).unlink(missing_ok=True)
             stop.unlink(missing_ok=True)
@@ -332,7 +411,7 @@ def call(action,key=""):
         return start(key)
     if action=="stop": (ROOT/"stop").touch();return "Stop requested"
     if action=="status":
-        s=status();return "\t".join(map(str,[s["state"],s["stage"],s["total"],s["progress"],clean(s["message"])]))
+        s=status();return "\t".join(map(str,[s["state"],s["stage"],s["total"],s["progress"],progress_label(s),clean(s["message"] or "Working")]))
     if action=="log": return status()["log"] or "No output yet."
     if action=="portal": return portal()
     if action=="portal-stop": (ROOT/"portal-stop").touch();return "Portal closed"

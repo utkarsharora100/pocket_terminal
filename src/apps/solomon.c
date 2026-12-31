@@ -12,7 +12,7 @@
 typedef struct {char id[65],name[33],art[16];int approved;} Row;
 static Row rows[MAX],chosen;
 static int count,page;
-static lv_obj_t *message,*stage,*progress,*stop_button;
+static lv_obj_t *message,*stage,*progress,*progress_text,*stop_button;
 static bool execution,reviewing;
 static char previous[256];
 static uint32_t last_poll,motion_tick;
@@ -58,8 +58,8 @@ static void status_result(bool ok,const char *text){
     char raw[256];snprintf(raw,sizeof(raw),"%s",text);
     if(!strcmp(previous,raw))return;
     snprintf(previous,sizeof(previous),"%s",raw);
-    char state[20],detail[120];int n,total,pct;
-    if(sscanf(raw,"%19[^\t]\t%d\t%d\t%d\t%119[^\n]",state,&n,&total,&pct,detail)!=5)return;
+    char state[20],detail[120],progress_name[48];int n,total,pct;
+    if(sscanf(raw,"%19[^\t]\t%d\t%d\t%d\t%47[^\t]\t%119[^\n]",state,&n,&total,&pct,progress_name,detail)!=6)return;
     if(n!=last_event_stage||strcmp(last_event_state,state)){
         last_event_stage=n;snprintf(last_event_state,sizeof(last_event_state),"%s",state);
         const char *event=!strcmp(state,"done")?"success":!strcmp(state,"failed")?"error":!strcmp(state,"stopped")?"stop":sol_art_find(chosen.art)->animation;
@@ -67,19 +67,26 @@ static void status_result(bool ok,const char *text){
     }
     char line[48];snprintf(line,sizeof(line),"%s %d/%d",state,n,total);
     lv_label_set_text(stage,line);lv_label_set_text(message,detail);
-    // Stage fraction is not elapsed-time percentage.
-    if(pct>=0)lv_bar_set_value(progress,pct,LV_ANIM_OFF);
-    else lv_bar_set_value(progress,total?100*n/total:0,LV_ANIM_OFF);
+    // Never invent percentages from the number of stage markers.
+    lv_label_set_text(progress_text,progress_name);
+    if(pct>=0&&pct<=100){
+        lv_obj_remove_flag(progress,LV_OBJ_FLAG_HIDDEN);
+        lv_bar_set_value(progress,pct,LV_ANIM_OFF);
+    }else{
+        lv_obj_add_flag(progress,LV_OBJ_FLAG_HIDDEN);
+    }
     if(strcmp(state,"running"))lv_obj_add_state(stop_button,LV_STATE_DISABLED);else lv_obj_remove_state(stop_button,LV_STATE_DISABLED);
 }
 static void show_status(void){
     clear();execution=true;reviewing=false;previous[0]=0;img(instrument(chosen.art),0,0);
     stage=ui_label(ui_body(),"Starting",92,0,130,19);lv_obj_set_style_text_font(stage,&sol_font_sign,0);
-    message=ui_label(ui_body(),"Waiting for script",92,26,156,31);
+    message=ui_label(ui_body(),"Waiting for script",92,25,156,20);
+    progress_text=ui_label(ui_body(),"Progress unknown",94,46,152,12);
     motion_image=lv_image_create(ui_body());lv_obj_set_pos(motion_image,224,0);
     last_event_stage=-1;last_event_state[0]=0;motion_start(sol_art_find(chosen.art)->animation);
     progress=lv_bar_create(ui_body());lv_obj_set_pos(progress,94,59);lv_obj_set_size(progress,152,12);
     lv_obj_set_style_bg_color(progress,lv_color_white(),LV_PART_MAIN);lv_obj_set_style_border_width(progress,1,LV_PART_MAIN);lv_obj_set_style_border_color(progress,lv_color_black(),LV_PART_MAIN);
+    lv_obj_add_flag(progress,LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_bg_color(progress,lv_color_black(),LV_PART_INDICATOR);lv_obj_set_style_radius(progress,0,LV_PART_MAIN);lv_obj_set_style_radius(progress,0,LV_PART_INDICATOR);
     ui_button(ui_body(),"Rack",2,76,75,25,rack,NULL);ui_button(ui_body(),"Logs",79,76,75,25,log_click,NULL);
     stop_button=ui_button(ui_body(),"STOP",156,76,92,25,stopped,NULL);

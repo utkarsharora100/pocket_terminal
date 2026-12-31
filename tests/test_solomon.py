@@ -60,6 +60,57 @@ class CompilerTests(unittest.TestCase):
             if s.status().get("runid")=="cancel-test" and s.status()["state"]=="stopped":break
             time.sleep(.05)
         self.assertEqual(s.status()["state"],"stopped");proc.wait(timeout=4)
+    def test_runtime_measurement(self):
+        state={"progress":-1,"message":"Starting"}
+        self.assertTrue(s.consume_event(state,'M:["work",7,23]',"M:"))
+        self.assertEqual(state["progress"],30);self.assertEqual(state["work_done"],7)
+        self.assertEqual(state["work_total"],23);self.assertEqual(state["progress_kind"],"measured")
+        self.assertTrue(s.consume_event(state,'M:["stage",2,"Next"]',"M:"))
+        self.assertEqual(state["progress"],30)
+        self.assertFalse(s.consume_event(state,'M:["work",24,23]',"M:"))
+        self.assertFalse(s.consume_event(state,'M:["work",1,0]',"M:"))
+        self.assertFalse(s.consume_event(state,'Completed 90%',"M:"))
+        self.assertEqual(state["progress"],30)
+    def test_unknown_and_checkpoint(self):
+        state={"progress":-1}
+        s.consume_event(state,'M:["stage",1,"Processing"]',"M:")
+        self.assertEqual(s.progress_label(state),"Progress unknown")
+        s.consume_event(state,'M:["progress",10]',"M:")
+        self.assertEqual(s.progress_label(state),"Checkpoint 10%")
+        s.consume_event(state,'M:["stage",2,"Next"]',"M:")
+        self.assertEqual(state["progress"],-1)
+        s.consume_event(state,'M:["work",1,4]',"M:")
+        s.consume_event(state,'M:["unknown"]',"M:")
+        self.assertEqual(s.progress_label(state),"Progress unknown")
+    def test_native_apt_phase(self):
+        state={"progress":-1}
+        self.assertTrue(s.consume_event(state,"dlstatus:1:31.75:Downloading index","M:"))
+        self.assertEqual(s.progress_label(state),"APT download 31%")
+        self.assertTrue(s.consume_event(state,"pmstatus:package:62.5:Installing packages","M:"))
+        self.assertEqual(s.progress_label(state),"APT install 62%")
+        self.assertFalse(s.consume_event(state,"dlstatus:1:130:Bad","M:"))
+    def test_runtime_shell_api_validation(self):
+        code,_=s.compile_script("solomon_progress 2 7\nsolomon_progress 8 7\n","M:")
+        p=subprocess.run(["bash","-c",code],capture_output=True,text=True)
+        self.assertEqual(p.stdout.strip(),'M:["work",2,7]')
+        self.assertEqual(p.returncode,2)
+    @unittest.skipIf(os.geteuid()==0,"Runner requires non-root")
+    def test_live_progress_separate_pipe(self):
+        a=s.save("Measured progress","scope",'#@stage "Checking files"\nprintf ordinary; printf "log 99%%\\n"; solomon_progress 2 7 >/dev/null\nsleep 2\nsolomon_progress 7 7\n')
+        proc=s.detached("worker",a["id"],"measured-test")
+        try:
+            for _ in range(60):
+                state=s.status()
+                if state.get("runid")=="measured-test" and state.get("progress_kind")=="measured" and "log 99%" in state["log"]:break
+                time.sleep(.05)
+            self.assertEqual(state["progress"],28)
+            self.assertEqual(state["work_done"],2)
+            self.assertEqual(state["work_total"],7)
+            self.assertIn("log 99%",state["log"])
+            self.assertEqual(proc.wait(timeout=5),0)
+            self.assertEqual(s.status()["progress_kind"],"complete")
+        finally:
+            if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
     def test_art_catalog(self):
         import base64, hashlib, struct
         catalog=s.ART_CATALOG

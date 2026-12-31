@@ -41,7 +41,7 @@ date
 #@progress 100
 ```
 
-Place directives between complete top-level Bash commands, not inside shell functions, multiline quotes, continuations or heredocs. The compiler substitutes quoted event writes. The script is checked with Bash -n both before and after compilation; ShellCheck findings are shown separately when available. Stage fraction is not time-based percentage; `#@progress N` lets a script explicitly report progress. The status shows a final exit code and logs. The browser's runtime-test button saves an inert candidate; actual test code executes only after an explicit touch on Solomon. Tests can change the Pi just as normal runs can.
+Place directives between complete top-level Bash commands, not inside shell functions, multiline quotes, continuations or heredocs. The compiler substitutes quoted event writes. The script is checked with Bash -n both before and after compilation; ShellCheck findings are shown separately when available. Stage count is never treated as percentage. `#@progress N` marks a declared checkpoint, not measured progress. The status shows a final exit code and logs. The browser's runtime-test button saves an inert candidate; actual test code executes only after an explicit touch on Solomon. Tests can change the Pi just as normal runs can.
 
 ## Safety and limitations
 This is a **password-free private-LAN editor**. Anyone on that LAN may inspect or replace drafts, so start it only when needed, close it afterward, and never forward port 8766. Payload limits and same-origin checks protect against accidental cross-site requests, not hostile LAN clients. Drafts are tied to source, name and artwork by SHA-256; remote edits create new unapproved revisions. The HTTP server has no remote execution or approval endpoint.
@@ -55,3 +55,31 @@ The Python compiler/runner tests use real Bash and run via `make test`. Hardware
 Choose **Artwork** in the portal to browse 103 original illustrations, with category filtering, search, selection preview and live animation preview. Each approved revision carries the chosen art into the rack thumbnail and execution view. The home workshop has four time-of-day scenes. The 14 three-frame sequences respond to actual execution stages and completion/failure/cancellation; they do not loop on the e-paper display. Custom one-bit Label, Console and Sign fonts are compiled into the UI.
 
 The asset sheets live in `design/collection-preview.png`, `design/home-variants.png`, and `design/font-preview.png`. They are review sheets, not runtime dependencies.
+
+## Measured runtime progress
+
+Solomon now shows a percentage only when a script or supported tool supplies it. The Bash API `solomon_progress completed total` reports completed units, including inside loops and functions. Both arguments must be nonnegative decimal integers, with a positive total and completed no greater than total. The runner calculates the integer percentage from these counters. Progress events travel on a separate descriptor, so they still work when regular stdout is redirected.
+
+```bash
+#!/bin/bash
+set -e
+#@stage "Hashing readable files"
+mapfile -d '' -t files < <(find /etc -maxdepth 1 -type f -readable -print0)
+total=${#files[@]}
+done_count=0
+if (( total == 0 )); then
+    echo "No readable files found."
+    exit 0
+fi
+solomon_progress 0 "$total"
+for file in "${files[@]}"; do
+    sha256sum -- "$file"
+    ((++done_count))
+    solomon_progress "$done_count" "$total"
+done
+#@stage "Finished hashing"
+```
+
+This measures the proportion of files hashed, not elapsed time or bytes. For a byte-based task, supply processed and total bytes instead. `solomon_indeterminate` clears progress when the next operation's total is unknown. `#@progress 50` is still supported but labelled "Checkpoint 50%" because it cannot establish real work completion. Uninstrumented commands display "Progress unknown", and a successful script exit is the only automatic 100% completion.
+
+The `solomon_apt` helper invokes apt-get with its native APT::Status-Fd reporting enabled (e.g. `solomon_apt download PACKAGE`). Download/install percentages are scoped to their APT phase, not the full script. APT can estimate downloads when sizes are unknown, especially during updates. Solomon still runs scripts without root privileges, so `solomon_apt update` and `sudo apt update` cannot update system package lists in this release. The helper does not bypass that protection.
